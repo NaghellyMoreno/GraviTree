@@ -27,3 +27,5 @@ web/resultados/
 
 # Sistema
 .DS_Store
+
+.vscode/
