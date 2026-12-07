@@ -38,7 +38,7 @@ Capas: dominio → aplicación → adaptadores → versiones → presentación.
 
 **Hojas:** a lo sumo una partícula por hoja, **excepto en la profundidad máxima (21)**, donde una hoja puede tener varias. `acc_particula` hace suma directa dentro de cada hoja que abre.
 
-**Celda propia:** `acc_particula` y `celdas_para_caja` **nunca aceptan una celda que contiene a la partícula `i`** (`inicio <= i < inicio + cuenta`; en `celdas_para_caja`, un cubo que se cruza con la caja remota). Con θ > 1/√3 la partícula se atraería a sí misma. La prueba con θ = 0,9 contra la suma directa lo verifica.
+**Celda propia:** el criterio de apertura es la función del dominio `celda_aceptable(arbol, nodo, i, theta)`, que usa `acc_particula`. **Nunca acepta una celda que contiene a la partícula `i`** (`inicio <= i < inicio + cuenta`): con θ > 1/√3 la partícula se atraería a sí misma. La regla es solo de `acc_particula`; `celdas_para_caja` no la necesita. Pruebas: una celda armada que con θ = 0,9 cumpliría `lado² < θ²·r²` y en la que `celda_aceptable` debe devolver falso, y además la comparación de `acc_rango` contra `acc_directa` con θ = 0,9.
 
 ## Contrato común
 

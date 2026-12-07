@@ -153,4 +153,4 @@ t0 = reloj(); Alltoallv(...); medicion_sumar(COMUNICACION, reloj() - t0)
 
 Las hojas de profundidad 21 pueden tener más de una partícula. Es la única excepción a «a lo sumo una partícula por hoja», y `acc_particula` hace suma directa dentro de ellas (ver `docs/ALGORITMO.md`, módulo `arbol`).
 
-**Una celda que contiene a `i` nunca se acepta.** `acc_particula` abre siempre la celda con `inicio <= i < inicio + cuenta`, aunque el criterio θ la acepte. Con θ > 1/√3 el criterio puede aceptar la celda propia y la partícula se atraería a sí misma. `celdas_para_caja` aplica la misma regla a la caja remota (ver `docs/ALGORITMO.md`, módulos `fuerzas` y `esencial`).
+**Una celda que contiene a `i` nunca se acepta.** El criterio vive en una sola función del dominio, `celda_aceptable(arbol, nodo, i, theta)`, que usa `acc_particula`. Devuelve falso si `inicio <= i < inicio + cuenta`, aunque `lado² < θ²·r²` se cumpla: con θ > 1/√3 ese criterio puede aceptar la celda propia y la partícula se atraería a sí misma. `celdas_para_caja` no usa esta regla, porque las partículas remotas nunca están en una celda local (ver `docs/ALGORITMO.md`, módulos `fuerzas` y `esencial`).
