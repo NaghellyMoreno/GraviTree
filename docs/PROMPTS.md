@@ -13,3 +13,4 @@ Evidencia honesta del uso de IA y guion para estudiar. Una fila por prompt (ver 
 | 2026-12-07 | Karen | Opciones de versión en `par->extra`; quitar `p` de `iniciar`; un compilador por carpeta de `build/` | `param_extra` (máximo 16 pares); quitar `p` de `iniciar` (`par->p` o el comunicador en MPI) |
 | 2026-12-07 | Karen | Valores por defecto de versión, plan sin firmas, prueba e implementación de `param_extra` | Valores por defecto de las opciones de versión |
 | 2026-12-07 | Karen | Registrar los prompts de la sesión en este archivo | Ninguna |
+| 2026-12-07 | Karen | `tools/genera.py` con su prueba primero (`tests/python/test_genera.py`) y golden `ic_2000.txt` | Ninguna |
