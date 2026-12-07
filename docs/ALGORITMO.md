@@ -88,14 +88,30 @@ La base se escribe **dos veces con los mismos nombres y la misma estructura**: e
      - `radix_histograma(claves, desplazamiento, desde, hasta, hist)`: cuenta en `hist[256]` cuántas claves del trozo `[desde, hasta)` tienen cada valor del dígito `(clave >> desplazamiento) & 0xFF`. Un histograma por trozo.
      - `radix_dispersar(claves, perm, desplazamiento, desde, hasta, inicio_dig, claves_dest, perm_dest)`: copia cada elemento del trozo a su posición final según `inicio_dig[256]`, la primera posición libre de cada dígito para ese trozo. Recorre el trozo en orden, así que la pasada es estable.
      - Entre las dos funciones, un *scan* de los histogramas en orden (dígito, trozo) da `inicio_dig` de cada trozo. Son solo 256 × p números y se hace en secuencia.
-5. `scan`: sumas prefijas por bloques, que usan `prefijas`, el *scan* de cada nivel del `arbol` y el radix sort.
+5. `scan`: sumas prefijas por bloques, que usan `prefijas` y el radix sort. Las cuentas de hijos del `arbol` no lo usan: su *scan* es entero y secuencial (módulo 7).
    - `scan_bloque(entrada, salida, desde, hasta)`: suma prefija **inclusiva** local del bloque `[desde, hasta)`. Devuelve el total del bloque.
    - `scan_desplazar(salida, desde, hasta, base)`: le suma `base` a cada elemento del bloque.
    - Uso: (1) `scan_bloque` en paralelo, un bloque por hilo; (2) suma prefija exclusiva en secuencia de los p totales, que da la `base` de cada bloque; (3) `scan_desplazar` en paralelo. La versión secuencial llama a `scan_bloque(entrada, salida, 0, N)` una vez.
-6. `prefijas`: sumas prefijas exclusivas de `m`, `m·(x − cx)`, `m·(y − cy)`, `m·(z − cz)`, con `scan_bloque` y `scan_desplazar` (`prefijas_terminos`, `prefijas_scan_bloque`, `prefijas_desplazar`; en secuencial, `prefijas_calcular`). `(cx, cy, cz)` es el centro de la caja raíz. Con ellas, masa y centro de masa de cualquier rango salen en O(1) con `prefijas_rango`.
-7. `arbol`: `arbol_construir(a, ps)` nivel por nivel; lee `claves` y `caja` de `ps`. Cada nivel llama a `arbol_contar_hijos(a, ps, j0, j1)`, hace un *scan* entero de la frontera (`arbol_reservar_nivel`) y llama a `arbol_escribir_hijos(a, ps, j0, j1)`. Resultado: arreglos planos `inicio`, `cuenta`, `masa`, `cm_x/y/z`, `lado`, `primer_hijo`, `siguiente`. Detalle en «Construcción del árbol por niveles».
+6. `prefijas`: sumas prefijas **exclusivas** en orden Morton, de longitud N+1 y con P[0] = 0, de `m`, `m·(x − cx)`, `m·(y − cy)` y `m·(z − cz)`. `(cx, cy, cz)` es el centro de la caja raíz: así los términos son pequeños y la resta de dos prefijas cancela menos.
+   - Fases: `prefijas_preparar` (secuencial), y luego `prefijas_terminos`, `prefijas_scan_bloque` y `prefijas_desplazar` por bloques, que usan `scan_bloque` y `scan_desplazar`. La versión secuencial llama a `prefijas_calcular`.
+   - `prefijas_rango(pre, i0, i1, &masa, cm)` da la masa y el centro de masa de `[i0, i1)` en O(1).
+7. `arbol`: `arbol_construir(a, ps)` construye el árbol nivel por nivel y lee `claves` y `caja` de `ps`. Resultado: arreglos planos `inicio`, `cuenta`, `masa`, `cm_x/y/z`, `lado`, `primer_hijo`, `siguiente`.
+   - **Precondición.** `ps` ya está ordenado por `claves`, calculadas con `ps->caja`, y N >= 1. Se revisa con `assert` en O(N); los binarios que se miden se compilan con `-DNDEBUG`, y las pruebas sin él.
+   - **Celdas como tramos.** Una celda de nivel L (0 = raíz, 21 = máximo) es un tramo maximal `[inicio, inicio+cuenta)` de claves con el mismo prefijo `clave >> 3(21−L)`. Sus hijos son subtramos contiguos; el octante de un hijo es `(clave >> 3(20−L)) & 7`. Solo se crean los hijos no vacíos, de 1 a 8. `lado = lado_raiz / 2^L` es exacto.
+   - **Sin compresión de cadenas.** Un nodo con un solo hijo se guarda igual. Así `lado` queda exacto y el código es más simple. El costo son más nodos con partículas muy cercanas o repetidas: hasta 22 por cadena.
    - **Hojas.** Un nodo es hoja si `cuenta == 1` o si está en la **profundidad máxima, 21** (los 21 bits por eje de la clave). Como regla general cada hoja tiene a lo sumo una partícula, pero **una hoja de nivel 21 puede tener varias**: son partículas con la misma clave Morton (iguales o a menos de `lado_raiz / 2²¹` entre sí) y no se pueden separar más. Es **la única excepción** a «a lo sumo una partícula por hoja». Sin este límite, dos partículas en la misma posición harían que el árbol se dividiera sin fin.
-   - Prueba asociada: dos partículas en la misma posición dan una hoja de nivel 21 con `cuenta == 2`, y la construcción termina.
+   - **Orden de los nodos (BFS).** La raíz es el nodo 0 y cada nivel ocupa un bloque contiguo. Los hijos de un nodo son contiguos y van en orden de octante, que es el orden Morton. `primer_hijo` vale −1 en las hojas. `siguiente` es el hermano que sigue o, en el último hijo, el `siguiente` del padre; se calcula de arriba hacia abajo, sin recursión. **Invariante:** si `siguiente[n] != −1`, entonces `inicio[siguiente[n]] == inicio[n] + cuenta[n]`; si no, `inicio[n] + cuenta[n] == N`.
+   - **Fases.** Primero `arbol_preparar` (precondición y memoria), las prefijas y `arbol_escribir_raiz`. Después, por cada nivel con frontera F:
+     1. `arbol_contar_hijos(a, ps, j0, j1)`: hace 7 búsquedas binarias por nodo, cada una desde el corte anterior, y guarda los 9 cortes en `cortes` y la cuenta en `n_hijos`. Cuesta O(8·log cuenta) por nodo.
+     2. `arbol_reservar_nivel(a)`: suma prefija exclusiva de `n_hijos` en `desplazamiento`, **entera y secuencial**. Suma una vez por nodo, unas 1,5N operaciones por paso en todo el árbol. Es poco frente a las otras fases, pero es **la parte serial (Amdahl) de la construcción: v3 y v4 la miden aparte**. Si el nivel siguiente no cabe, hace crecer la memoria.
+     3. `arbol_escribir_hijos(a, ps, j0, j1)`: cada nodo escribe su `primer_hijo` y los campos de sus hijos.
+     4. `arbol_avanzar_nivel(a)`: el nivel siguiente pasa a ser la frontera. Si quedó vacío, se termina.
+
+     En las fases 1 y 3 cada iteración escribe solo sus propias posiciones: v3 y v4 reparten subrangos `[j0, j1)` de esas mismas funciones. Costo total: O(N·profundidad), con a lo sumo 21 niveles.
+   - **Masa y centro de masa.** Con `cuenta > ARBOL_DIRECTO` (8), salen de `prefijas_rango` en O(1). Con `cuenta <= 8` se suma directo, relativo a la primera partícula del tramo: la resta de prefijas tiene un error absoluto del orden de ε·Σ, que pesa mucho en una celda de poca masa. La suma directa existe **por precisión en las celdas pequeñas que sí se aceptan** (θ > 0). Con `cuenta == 1`, o con partículas en el mismo punto, el cm es la posición exacta.
+   - **θ = 0.** Ninguna celda se acepta. La exactitud frente a `acc_directa` no depende de `masa` ni del cm: depende de que `fuerzas` sume las hojas partícula por partícula.
+   - **Memoria.** `arbol_crear(n_max)` reserva 2·n_max + 1 nodos, que alcanzan sin repetidas (unos 1,5 nodos por partícula). Si un nivel no cabe, `arbol_reservar_nivel` lleva la capacidad a max(2·capacidad, nodos necesarios) con `realloc`. Con cadenas hasta el nivel 21 puede haber **varias duplicaciones** en la primera construcción, antes de que la capacidad se estabilice; con 1000 pares repetidos (N = 2000) hay 3. Después, cada paso reutiliza la memoria sin `malloc`. Como `arbol_reservar_nivel` puede mover los arreglos, **las versiones paralelas no guardan punteros a los arreglos del árbol de un nivel a otro**. Las prefijas y los arreglos de la frontera (`cortes`, 9 por nodo, `n_hijos` y `desplazamiento`) viven en `Arbol`; un nivel tiene a lo sumo N nodos. Los índices son `int`, de 32 bits en las plataformas del proyecto.
+   - Pruebas asociadas: dos partículas en la misma posición dan una hoja de nivel 21 con `cuenta == 2`, y la construcción termina. Conjuntos con pares y con grupos de 5 partículas repetidas cumplen los mismos invariantes que los uniformes.
 8. `fuerzas`: `acc_particula(const Arbol *a, const Particulas *ps, int i, double theta, double eps, double acc[3], int *interacciones)` (recorrido sin recursión; escribe la aceleración de `i` en `acc` y el número de interacciones en `*interacciones`), `acc_rango(a, ps, desde, hasta, …)` y `acc_directa(pos, m, desde, hasta, eps)` para O(N²). Cuenta las interacciones por partícula, que sirven como costo.
    - **Las funciones del dominio reciben las partículas como parámetro; el árbol no guarda punteros a ellas.** `i`, `inicio` y `cuenta` son índices del arreglo **ordenado por Morton**; `ps->perm` los traduce al orden original del archivo.
    - `celda_aceptable(const Arbol *a, const Particulas *ps, int nodo, int i, double theta)`: el criterio de apertura en una sola función, que `acc_particula` llama en cada nodo. Devuelve verdadero si la celda se puede usar como una sola masa para la partícula `i`, y falso si hay que abrirla:
@@ -126,37 +142,3 @@ La base se escribe **dos veces con los mismos nombres y la misma estructura**: e
 | v5 CUDA | `base_c` traducido | Cada función de rango pasa a ser un kernel; `thrust::sort_by_key` para ordenar | Árbol plano, ordenado, recorrido sin recursión |
 
 OpenMP y pthreads frente a frente son una ventaja para el informe: el mismo núcleo en C, uno con directivas y otro con hilos explícitos. Permiten comparar el costo de programar cada uno y si el balance automático de `schedule(dynamic)` le gana a una cola de trabajo hecha a mano.
-
-## Construcción del árbol por niveles
-
-Decisiones de `prefijas.c` y `arbol.c`, con su justificación y su costo.
-
-**A. Celdas como tramos del arreglo ordenado.**
-- **Precondición:** `ps` ya está ordenado por `claves`, que se calcularon con `ps->caja`, y N >= 1. Se revisa con `assert`, en O(N).
-- Una celda de nivel L (0 = raíz, 21 = máximo) es un tramo maximal `[inicio, inicio+cuenta)` de claves con el mismo prefijo `clave >> 3(21−L)`. Sus hijos son subtramos contiguos. El octante de un hijo es `(clave >> 3(20−L)) & 7`. Solo se crean los hijos no vacíos, de 1 a 8.
-- Una celda es hoja si `cuenta == 1` o si L = 21. `lado = lado_raiz / 2^L` es exacto, porque cada nivel divide por 2.
-- **No se comprimen las cadenas de un solo hijo.** Así `lado` queda exacto y el código es más simple. El costo es tener más nodos cuando hay partículas muy cercanas o repetidas: a lo sumo 22 nodos por cadena.
-
-**B. Orden de los nodos por niveles (BFS).**
-- La raíz es el nodo 0 y cada nivel ocupa un bloque contiguo. Los hijos de un nodo son contiguos y van en orden de octante, que es el orden Morton.
-- `primer_hijo` vale −1 en las hojas. `siguiente` es el hermano que sigue o, en el último hijo, el `siguiente` del padre. Se calcula de arriba hacia abajo, sin recursión.
-- **Invariante:** si `siguiente[n] != −1`, entonces `inicio[siguiente[n]] == inicio[n] + cuenta[n]`; si no, `inicio[n] + cuenta[n] == N`. Por eso el recorrido sin pila de `acc_particula` encuentra las hojas en orden Morton.
-
-**C. Fases por nivel, sin dependencias entre iteraciones.** La construcción empieza con `arbol_preparar` (precondición y memoria), sigue con las prefijas y `arbol_escribir_raiz`, y después, por cada nivel con frontera F:
-1. `arbol_contar_hijos(a, ps, j0, j1)`: hace 7 búsquedas binarias por nodo, cada una desde el corte anterior, y guarda los 9 cortes en `cortes`. Cuesta O(8·log cuenta) por nodo.
-2. `arbol_reservar_nivel(a)`: suma prefija exclusiva de `n_hijos`, entera y secuencial. Basta porque hace una suma por nodo de F, mucho menos trabajo que las otras dos fases. Además hace crecer la memoria si el nivel siguiente no cabe.
-3. `arbol_escribir_hijos(a, ps, j0, j1)`: cada nodo escribe su `primer_hijo` y los campos de sus hijos.
-4. `arbol_avanzar_nivel(a)`: el nivel siguiente pasa a ser la frontera. Si quedó vacío, se termina.
-
-En las fases 1 y 3 cada iteración escribe solo sus propias posiciones, así que v3 y v4 reparten subrangos `[j0, j1)` de esas mismas funciones. Costo total: O(N·profundidad), con a lo sumo 21 niveles.
-
-**D. Masa y centro de masa.**
-- Las prefijas son exclusivas, de longitud N+1 y con P[0] = 0. Los momentos se toman relativos al centro de la caja raíz, para que los términos sean pequeños y la resta cancele menos.
-- Con `cuenta > ARBOL_DIRECTO` (8), masa y cm salen de `prefijas_rango`, en O(1).
-- Con `cuenta <= 8` se suma directo, relativo a la primera partícula del tramo. La resta de prefijas tiene un error absoluto del orden de ε·Σ, que pesa mucho en una celda de poca masa. La suma directa da exactamente la partícula cuando `cuenta == 1`, o cuando todas las partículas están en el mismo punto. Así, una hoja que se acepta como una sola masa aporta lo mismo que en la suma directa.
-
-**E. Memoria.**
-- `arbol_crear(n_max)` reserva 2·n_max + 1 nodos, que alcanzan para los dos conjuntos medidos (1,47 a 1,48 nodos por partícula), y `arbol_destruir` la libera.
-- Si un nivel no cabe, los arreglos crecen al doble con `realloc`. Pasa solo la primera vez; después, cada paso reutiliza la memoria sin `malloc`.
-- Las prefijas y los arreglos de la frontera (`cortes`, 9 por nodo, y `n_hijos`) viven en `Arbol`. Un nivel tiene a lo sumo N nodos, así que basta con espacio para N.
-- Los índices son `int`, de 32 bits en las plataformas del proyecto.
