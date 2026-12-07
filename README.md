@@ -45,7 +45,7 @@ Dentro de la terminal de Ubuntu en WSL2, los mismos pasos de Ubuntu. Clonar el r
 ### Entorno y verificación (las tres plataformas)
 
 ```bash
-git clone <url-del-repositorio> gravitree && cd gravitree
+git clone https://github.com/NaghellyMoreno/GraviTree.git gravitree && cd gravitree
 conda env create -f environment.yml
 conda activate gravitree
 env MPICC=$(which mpicc) pip install --no-cache-dir mpi4py
