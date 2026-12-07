@@ -18,6 +18,8 @@ endif
 
 PYTHON ?= python
 CFLAGS ?= -std=gnu11 -O2 -Wall -Wextra
+# Lo que se mide va sin assert; las pruebas los conservan.
+MEDIR := -DNDEBUG
 CPPFLAGS += -Ic/include
 LDLIBS += -lm
 
@@ -35,7 +37,9 @@ test: test-c test-python
 # su carpeta: $(BUILD)/cc para $(CC). Cuando existan OpenMP y pthreads, su
 # objetivo compila el dominio otra vez con su propio compilador y banderas
 # (OpenMP: $(OMPCC) -fopenmp en $(BUILD)/omp; pthreads: $(CC) -pthread en
-# $(BUILD)/pthreads) y enlaza solo los .o de su carpeta.
+# $(BUILD)/pthreads) y enlaza solo los .o de su carpeta. Todo lo medido
+# (cc, omp, pthreads) lleva $(CFLAGS) $(MEDIR); las pruebas, solo $(CFLAGS),
+# en $(BUILD)/test y sin compartir objetos con lo medido.
 
 # Compila cada fuente de C por separado (solo .o): detecta errores en los
 # encabezados y en archivos que todavía no tienen pruebas.
@@ -43,16 +47,16 @@ compilar-c:
 	@mkdir -p $(BUILD)/cc
 	@set -e; for f in $(FUENTES_C) $(VERSIONES_C); do \
 		echo "CC $$f"; \
-		$(CC) $(CPPFLAGS) $(CFLAGS) -c $$f -o $(BUILD)/cc/$$(basename $$f .c).o; \
+		$(CC) $(CPPFLAGS) $(CFLAGS) $(MEDIR) -c $$f -o $(BUILD)/cc/$$(basename $$f .c).o; \
 	done
 
 test-c: compilar-c
 ifeq ($(strip $(PRUEBAS_C)),)
 	@echo "test-c: sin pruebas de C todavía"
 else
-	@mkdir -p $(BUILD)
+	@mkdir -p $(BUILD)/test
 	@set -e; for t in $(PRUEBAS_C); do \
-		bin=$(BUILD)/$$(basename $$t .c); \
+		bin=$(BUILD)/test/$$(basename $$t .c); \
 		echo "CC $$t"; \
 		$(CC) $(CPPFLAGS) $(CFLAGS) $$t $(FUENTES_C) -o $$bin $(LDLIBS); \
 		./$$bin; \

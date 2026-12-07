@@ -80,6 +80,57 @@ double scan_bloque(const double *entrada, double *salida, int desde, int hasta);
 /* Le suma base a salida[k] para k en [desde, hasta). */
 void scan_desplazar(double *salida, int desde, int hasta, double base);
 
+/* ---- prefijas.c ---- */
+
+/*
+ * Sumas prefijas EXCLUSIVAS, en orden Morton, de longitud n+1 con P[0] = 0:
+ *   m[k]  = m_0 + ... + m_{k-1}
+ *   mx[k] = m_0·(x_0 − cx) + ... (igual en y y z)
+ * Los momentos son relativos al centro (cx, cy, cz) de la caja raíz: así los
+ * términos son pequeños y la resta de dos prefijas cancela menos.
+ * La masa de [i0, i1) es m[i1] − m[i0].
+ */
+typedef struct {
+  int capacidad;            /* partículas que caben (los arreglos tienen +1) */
+  double cx, cy, cz;        /* centro de la caja raíz de este paso */
+  double *m, *mx, *my, *mz; /* capacidad + 1 elementos cada uno */
+} Prefijas;
+
+/* Reserva espacio para n_max partículas (n_max >= 1). */
+void prefijas_crear(Prefijas *pre, int n_max);
+void prefijas_destruir(Prefijas *pre);
+
+/*
+ * Primer paso, secuencial y O(1) salvo si crece: asegura espacio para ps->n,
+ * toma el centro de ps->caja y pone P[0] = 0.
+ */
+void prefijas_preparar(Prefijas *pre, const Particulas *ps);
+
+/* Escribe en P[k+1] los términos de la partícula k, para k en [desde, hasta).
+ */
+void prefijas_terminos(Prefijas *pre, const Particulas *ps, int desde,
+                       int hasta);
+
+/*
+ * Suma prefija inclusiva local de los términos de [desde, hasta), con
+ * scan_bloque. total[0..3] = totales del bloque en m, mx, my, mz.
+ */
+void prefijas_scan_bloque(Prefijas *pre, int desde, int hasta, double total[4]);
+
+/* Le suma base[0..3] al bloque [desde, hasta), con scan_desplazar. */
+void prefijas_desplazar(Prefijas *pre, int desde, int hasta,
+                        const double base[4]);
+
+/* Versión secuencial: preparar, términos y un solo bloque [0, n). */
+void prefijas_calcular(Prefijas *pre, const Particulas *ps);
+
+/*
+ * Masa y centro de masa de [i0, i1) por diferencia de prefijas, en O(1).
+ * Requiere i0 < i1 y masa > 0.
+ */
+void prefijas_rango(const Prefijas *pre, int i0, int i1, double *masa,
+                    double cm[3]);
+
 /* ---- orden.c ---- */
 
 /*
