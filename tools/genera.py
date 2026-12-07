@@ -6,7 +6,7 @@ N filas `x y z vx vy vz m`, comentarios con `#`, float64.
 Unidades: G = 1 y masa total 1 (cada partícula pesa 1/N).
 
 Distribuciones:
-- uniforme: posiciones uniformes en el cubo [-1, 1]^3, en reposo.
+- uniforme: posiciones uniformes en el cubo unitario [0, 1)^3, en reposo.
 - cumulos: dos esferas de Plummer en x = -0.6 y x = +0.6 que se acercan.
 - concentrado: una esfera de Plummer muy compacta en el origen, en reposo.
 
@@ -59,7 +59,7 @@ def generar(dist, n, semilla):
     m = np.full(n, 1.0 / n)
 
     if dist == "uniforme":
-        pos = rng.uniform(-1.0, 1.0, size=(n, 3))
+        pos = rng.random(size=(n, 3))  # [0, 1)^3
     elif dist == "cumulos":
         n_izq = n // 2
         n_der = n - n_izq
