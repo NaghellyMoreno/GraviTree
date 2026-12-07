@@ -18,6 +18,11 @@
  *
  * Hojas: cuenta == 1, o profundidad ARBOL_NIVEL_MAX, donde una hoja puede
  * tener varias partículas con la misma clave Morton.
+ *
+ * Orden de los nodos: por niveles (BFS). Los hijos de un nodo son contiguos
+ * y van en orden de octante, que es el orden Morton. Si n es el último hijo,
+ * siguiente[n] = siguiente[padre]. Invariante: si siguiente[n] != -1,
+ * inicio[siguiente[n]] == inicio[n] + cuenta[n]; si no, inicio + cuenta == N.
  */
 #ifndef GRAVITREE_ARBOL_H
 #define GRAVITREE_ARBOL_H
@@ -25,6 +30,9 @@
 #include "gravitree/dominio.h"
 
 #define ARBOL_NIVEL_MAX 21 /* 21 bits por eje en la clave Morton */
+
+/* Con cuenta <= ARBOL_DIRECTO, masa y cm se suman directo, no con prefijas. */
+#define ARBOL_DIRECTO 8
 
 struct Arbol {
   int n_nodos;   /* nodos en uso */
@@ -36,6 +44,56 @@ struct Arbol {
   double *lado;
   int *primer_hijo;
   int *siguiente;
+
+  /*
+   * Estado de trabajo de la construcción. No son datos de los nodos: se
+   * guardan aquí para reservarlos una sola vez y reutilizarlos en cada paso.
+   */
+  Prefijas pre;   /* sumas prefijas de masa y momentos */
+  int n_max;      /* partículas para las que hay espacio en cortes y n_hijos */
+  int nivel;      /* nivel de los nodos de la frontera */
+  int frontera;   /* primer nodo de la frontera (el nivel que se expande) */
+  int n_frontera; /* nodos en la frontera; son [frontera, frontera+n_frontera)
+                   */
+  int hijos;      /* primer nodo del nivel siguiente (lo fija reservar) */
+  int n_hijos_nivel; /* nodos del nivel siguiente (lo fija reservar) */
+  int *cortes;  /* 9 por nodo de la frontera: inicio de cada octante y fin */
+  int *n_hijos; /* por nodo de la frontera: hijos; tras reservar, desplaz. */
 };
+
+/* ---- arbol.c ---- */
+
+/*
+ * Árbol con espacio para n_max partículas (n_max >= 1). Crece solo si
+ * después llegan más partículas o más nodos. Sin memoria, aborta.
+ */
+Arbol *arbol_crear(int n_max);
+void arbol_destruir(Arbol *a);
+
+/*
+ * Construye el árbol de ps. Precondición: ps->n >= 1 y ps ya está ordenado
+ * por ps->claves (no decrecientes), calculadas con ps->caja. Encadena las
+ * fases de abajo en secuencia; las versiones paralelas las llaman con
+ * subrangos de la frontera.
+ */
+void arbol_construir(Arbol *a, const Particulas *ps);
+
+/* Fases de la construcción, en este orden: */
+
+/* 1. Secuencial: revisa la precondición, asegura memoria y prepara prefijas. */
+void arbol_preparar(Arbol *a, const Particulas *ps);
+/* 2. prefijas_terminos, prefijas_scan_bloque y prefijas_desplazar de dominio.h
+ *    sobre &a->pre. */
+/* 3. Secuencial: escribe la raíz; la frontera pasa a ser el nivel 0. */
+void arbol_escribir_raiz(Arbol *a, const Particulas *ps);
+/* 4. Por nivel, mientras n_frontera > 0. j0 y j1 son posiciones en la
+ *    frontera, de 0 a a->n_frontera: el nodo es a->frontera + j. */
+void arbol_contar_hijos(Arbol *a, const Particulas *ps, int j0, int j1);
+/*    Secuencial: suma prefija de n_hijos y espacio para el nivel siguiente.
+ *    Devuelve cuántos nodos tiene el nivel siguiente (0 = terminar). */
+int arbol_reservar_nivel(Arbol *a);
+void arbol_escribir_hijos(Arbol *a, const Particulas *ps, int j0, int j1);
+/*    Secuencial: el nivel siguiente pasa a ser la frontera. */
+void arbol_avanzar_nivel(Arbol *a);
 
 #endif /* GRAVITREE_ARBOL_H */
