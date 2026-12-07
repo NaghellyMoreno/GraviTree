@@ -1,0 +1,99 @@
+# GraviTree · Algoritmo y contrato común
+
+Fuente de verdad de las 5 versiones. Todo prompt a la IA adjunta este archivo. Si algo de aquí cambia, cambia en todas las versiones a la vez.
+
+**Equivalencia de nombres:** `base_c` = `c/src/dominio/` + `c/src/versiones/secuencial.c`; `base_python` = `python/gravitree/dominio/` + `python/gravitree/versiones/secuencial.py`.
+
+## Contrato común de las 5 versiones
+
+Si las 5 versiones leen y escriben lo mismo, un solo script verifica todas y uno solo grafica todas.
+
+**Entrada.** Archivo de texto con N filas y 7 columnas separadas por espacios: `x y z vx vy vz m`. Las líneas que empiezan con `#` son comentarios. Todo en doble precisión (la excepción es el kernel de fuerzas de CUDA, en `float`, y se documenta).
+
+**Parámetros**, con los mismos nombres en todas las versiones:
+
+| Parámetro | Por defecto | Para qué |
+| --- | --- | --- |
+| `--input` | obligatorio | archivo de condiciones iniciales |
+| `--steps` | 100 | pasos de tiempo |
+| `--dt` | 0.001 | paso de tiempo |
+| `--eps` | 0.01 | suavizado ε |
+| `--theta` | 0.5 | criterio de apertura; 0 = suma directa |
+| `-p` | 1 | procesos o hilos (en MPI lo da `mpirun -n`) |
+| `--dump-acc` | ninguno | guarda las aceleraciones del paso 0 para verificar |
+| `--energy` | ninguno | CSV con la energía de cada paso |
+| `--timing` | ninguno | CSV de tiempos por fase |
+| `--equipo` | ninguno | etiqueta del computador (`pc1-karen`, `pc2-camila`…) |
+
+Parámetros propios de cada versión: `--estrategia {compartida,local,mensajes}` (multiprocessing), `--particion {conteo,costo}` (MPI), `--schedule {static,dynamic}` (OpenMP), `--chunk` (pthreads), `--block` y `--ordenar/--no-ordenar` (CUDA).
+
+**Salidas.**
+
+- `--dump-acc`: binario de N×3 `float64` con las aceleraciones **en el orden original del archivo**, no en el orden Morton. Este detalle evita el error más común al verificar.
+- `--energy`: CSV `paso,cinetica,potencial,total`.
+- `--timing`: CSV `version,equipo,N,p,theta,paso,fase,segundos`, con las fases `orden` (Morton y ordenamiento), `construccion`, `recorrido`, `integracion` y `comunicacion` (vacía cuando no aplica).
+
+**Comportamiento.** Leapfrog *kick–drift–kick*. Las aceleraciones del paso 0 se calculan antes del primer *kick*. La caja raíz se ajusta a los datos en cada paso, no al cubo unitario.
+
+**Qué mide cada fase de `--timing`.** `simulacion` orquesta el paso y cronometra cada llamada al puerto `Motor` por separado (ver `docs/ARQUITECTURA.md`):
+
+| Llamada al `Motor` | Fase en el CSV |
+| --- | --- |
+| `ordenar` (Morton + orden; en MPI, además redistribución) | `orden` |
+| `construir_arbol` | `construccion` |
+| `aceleraciones` | `recorrido` |
+| `kick` y `drift` (se suman) | `integracion` |
+| `reunir` (solo MPI) y toda comunicación interna registrada con `medicion_sumar` | `comunicacion` |
+
+- **Comunicación interna.** Si una versión se comunica dentro de una llamada (en MPI, los `Alltoallv` de `ordenar` y de `aceleraciones`), registra ese tiempo con `medicion_sumar(fase, segundos)`. `simulacion` lo resta de la fase que lo contiene. Así `comunicacion` es toda la comunicación de MPI, y `orden`, `construccion` y `recorrido` son solo cálculo.
+- **La energía no se cronometra.** El cálculo de la energía de `--energy` y el `reunir` que necesita no entran en ninguna fase, y tampoco el `--dump-acc` del paso 0. Las mediciones de escalado se corren **sin `--energy`**.
+
+## El algoritmo base
+
+La base se escribe **dos veces con los mismos nombres y la misma estructura**: en Python con Numba (`base_python/`), que usan multiprocessing y MPI, y en C (`base_c/`), que usan OpenMP y pthreads y que se traduce a CUDA. La clave de diseño: **toda función de trabajo pesado recibe un rango `[desde, hasta)`**. Paralelizar después es solo repartir rangos, sin reescribir el algoritmo.
+
+**Módulos, en el orden en que se construyen y prueban:**
+
+1. `io`: `leer_particulas(ruta)` y `guardar_acc(ruta, acc, perm)`, que devuelve las aceleraciones al orden original.
+2. `caja`: `caja_raiz(pos)`, con el mínimo y el máximo, devuelve un cubo que contiene a todas.
+3. `morton`: `expandir_bits(v)` y `claves_morton(pos, caja, desde, hasta)`, con 21 bits por eje en una clave de 63 bits.
+4. `orden`: devuelve la permutación `perm` que ordena las claves, y `permutar(arreglos, perm)`. Se guarda `perm` para deshacer el orden.
+   - `ordenar_por_clave(claves)`: con `qsort` (en Python, `argsort`). **Solo la usa la versión secuencial.**
+   - Radix sort por rango, para las versiones paralelas: 8 pasadas de 8 bits sobre la clave de 63 bits, del dígito menos significativo al más significativo. Cada pasada tiene dos funciones:
+     - `radix_histograma(claves, desplazamiento, desde, hasta, hist)`: cuenta en `hist[256]` cuántas claves del trozo `[desde, hasta)` tienen cada valor del dígito `(clave >> desplazamiento) & 0xFF`. Un histograma por trozo.
+     - `radix_dispersar(claves, perm, desplazamiento, desde, hasta, inicio_dig, claves_dest, perm_dest)`: copia cada elemento del trozo a su posición final según `inicio_dig[256]`, la primera posición libre de cada dígito para ese trozo. Recorre el trozo en orden, así que la pasada es estable.
+     - Entre las dos funciones, un *scan* de los histogramas en orden (dígito, trozo) da `inicio_dig` de cada trozo. Son solo 256 × p números y se hace en secuencia.
+5. `scan`: sumas prefijas por bloques, que usan `prefijas`, el *scan* de cada nivel del `arbol` y el radix sort.
+   - `scan_bloque(entrada, salida, desde, hasta)`: suma prefija **inclusiva** local del bloque `[desde, hasta)`. Devuelve el total del bloque.
+   - `scan_desplazar(salida, desde, hasta, base)`: le suma `base` a cada elemento del bloque.
+   - Uso: (1) `scan_bloque` en paralelo, un bloque por hilo; (2) suma prefija exclusiva en secuencia de los p totales, que da la `base` de cada bloque; (3) `scan_desplazar` en paralelo. La versión secuencial llama a `scan_bloque(entrada, salida, 0, N)` una vez.
+6. `prefijas`: `sumas_prefijas(m, pos)` de `m`, `m·x`, `m·y`, `m·z`, con `scan_bloque` y `scan_desplazar`. Con ellas, masa y centro de masa de cualquier rango salen en O(1).
+7. `arbol`: `construir_arbol(claves, prefijas, caja)` nivel por nivel. Cada nivel llama a `contar_hijos(nivel, desde, hasta)`, hace un *scan* (con `scan_bloque`/`scan_desplazar`) y llama a `escribir_hijos(nivel, desde, hasta)`. Resultado: arreglos planos `inicio`, `cuenta`, `masa`, `cm_x/y/z`, `lado`, `primer_hijo`, `siguiente`.
+   - **Hojas.** Un nodo es hoja si `cuenta == 1` o si está en la **profundidad máxima, 21** (los 21 bits por eje de la clave). Como regla general cada hoja tiene a lo sumo una partícula, pero **una hoja de nivel 21 puede tener varias**: son partículas con la misma clave Morton (iguales o a menos de `lado_raiz / 2²¹` entre sí) y no se pueden separar más. Es **la única excepción** a «a lo sumo una partícula por hoja». Sin este límite, dos partículas en la misma posición harían que el árbol se dividiera sin fin.
+   - Prueba asociada: dos partículas en la misma posición dan una hoja de nivel 21 con `cuenta == 2`, y la construcción termina.
+8. `fuerzas`: `acc_particula(arbol, i, theta, eps)` (recorrido sin recursión), `acc_rango(arbol, desde, hasta, …)` y `acc_directa(pos, m, desde, hasta, eps)` para O(N²). Cuenta las interacciones por partícula, que sirven como costo.
+   - Criterio de apertura: una celda se acepta como una sola masa si `lado² < θ²·r²`, con `r` la distancia de la partícula al centro de masa de la celda. Si no, se abre.
+   - **Nunca se acepta una celda que contiene a `i`**, es decir, con `inicio <= i < inicio + cuenta`; se abre siempre, diga lo que diga el criterio. Motivo: dentro de su propia celda, `i` puede estar hasta a `lado·√3` del centro de masa (la diagonal del cubo). Con θ > 1/√3 ≈ 0,577 el criterio puede aceptar esa celda, y entonces la masa de `i`, incluida en la celda, atraería a la propia `i`.
+   - Al abrir una hoja, `acc_particula` hace **suma directa sobre todas sus partículas** (`inicio` a `inicio + cuenta − 1`) y se salta a `i`. Así cubre igual las hojas de una partícula y las de varias de nivel 21.
+   - Prueba asociada: con **θ = 0,9** (mayor que 1/√3), comparar `acc_rango` con `acc_directa` sobre un conjunto pequeño. El error relativo debe quedar acotado; el umbral inicial se ajusta con la primera medición. Sin la regla de la celda propia, esta prueba falla por la autoatracción.
+9. `esencial`: lo que necesita MPI para enviar solo lo que pide θ. Es dominio puro: no envía mensajes, solo decide qué se envía.
+   - `distancia_a_caja(x, y, z, caja)`: distancia mínima del punto a la caja (0 si el punto está adentro).
+   - `celdas_para_caja(arbol, caja, theta)`: recorre el árbol local sin recursión, como `acc_particula`, pero contra la caja de un proceso remoto, con `r = distancia_a_caja(cm, caja)`. Así el criterio es conservador para cualquier partícula de esa caja. Devuelve dos listas de índices de nodos:
+     - `celdas`: las aceptadas (`lado² < θ²·r²`); se envían como pseudopartículas (`masa`, `cm_x/y/z`).
+     - `hojas`: las hojas a las que se llegó sin aceptarlas; se envían sus partículas.
+   - Igual que en `acc_particula`, **nunca acepta una celda que contiene a una partícula que recibe la fuerza**. Las partículas de la caja remota viven en otro proceso y no tienen índice local, así que «contiene a `i`» se traduce a geometría: si el cubo de la celda se cruza con `caja`, la celda se abre.
+10. `energia`: `cinetica(v, m)`, `potencial_directa(pos, m, eps)` para N pequeño y `potencial_bh(arbol, …)` para N grande.
+11. `integrador`: `kick(v, acc, dt_medio, desde, hasta)` y `drift(pos, v, dt, desde, hasta)`.
+12. `simulacion` y `medicion` (capa de aplicación): `paso()` orquesta el leapfrog llamando al puerto `Motor` y mide cada fase por separado. `medicion_sumar(fase, segundos)` acumula tiempo en una fase; las versiones la usan para su comunicación interna, y `simulacion` resta ese tiempo de la fase que lo contiene. `main` lee los parámetros del contrato.
+
+**Cómo lo reutiliza cada versión:**
+
+| Versión | Parte de | Qué se paraleliza | Requisito del enunciado que cubre |
+| --- | --- | --- | --- |
+| v1 multiprocessing | `base_python` | `acc_rango` por trozos en orden Morton; el árbol en memoria compartida, reconstruido o enviado | Estrategia del árbol elegida con mediciones |
+| v2 MPI | `base_python` | Cada proceso, un tramo de la curva Morton; `ordenar` redistribuye, se intercambian solo las celdas y hojas de `celdas_para_caja` y `reunir` junta todo para las salidas | Partición espacial sin replicar el árbol |
+| v3 OpenMP | `base_c` | `#pragma omp parallel for` sobre los rangos de Morton, radix sort (`radix_histograma`/`radix_dispersar`), *scan* por bloques, niveles y fuerzas | Construcción paralela por Morton y balance de carga |
+| v4 pthreads | `base_c` | Los mismos rangos y las mismas funciones de radix y *scan*, repartidos a mano entre hilos, con barreras entre fases y una cola de trozos para balancear | Igual que OpenMP, con control explícito de hilos |
+| v5 CUDA | `base_c` traducido | Cada función de rango pasa a ser un kernel; `thrust::sort_by_key` para ordenar | Árbol plano, ordenado, recorrido sin recursión |
+
+OpenMP y pthreads frente a frente son una ventaja para el informe: el mismo núcleo en C, uno con directivas y otro con hilos explícitos. Permiten comparar el costo de programar cada uno y si el balance automático de `schedule(dynamic)` le gana a una cola de trabajo hecha a mano.

@@ -1,0 +1,269 @@
+# GraviTree · Plan de desarrollo
+
+Este documento describe cómo se construye GraviTree: los principios de trabajo, la arquitectura, el contrato común entre versiones, el algoritmo base y las fases de desarrollo con sus criterios de salida. El detalle técnico vive en [`ALGORITMO.md`](ALGORITMO.md) (contrato y algoritmo) y [`ARQUITECTURA.md`](ARQUITECTURA.md) (capas y puerto `Motor`); este plan los ordena en el tiempo.
+
+## 1. Objetivo
+
+Implementar una simulación gravitacional de N cuerpos (20 000 a 200 000 partículas) con el algoritmo de Barnes-Hut y paralelizarla en cinco versiones que comparten un mismo algoritmo base:
+
+| Versión | Modelo de paralelismo | Lenguaje | Dificultad que resuelve |
+| --- | --- | --- | --- |
+| v1 | Procesos con `multiprocessing` | Python | Compartir o reconstruir el árbol entre procesos, decidido con mediciones |
+| v2 | Paso de mensajes con MPI | Python (mpi4py) | Particionar el espacio y enviar solo las partes remotas del árbol que cada proceso necesita |
+| v3 | Memoria compartida con OpenMP | C | Construir el árbol en paralelo a partir del orden Morton y balancear la carga |
+| v4 | Hilos explícitos con pthreads | C | Lo mismo que v3, con control manual de hilos, barreras y cola de trabajo |
+| v5 | GPU con CUDA (Google Colab, T4) | C/CUDA | Árbol plano, partículas ordenadas y recorrido sin recursión con poca divergencia en los warps |
+
+Una versión se considera correcta si sus aceleraciones coinciden con las de la suma directa O(N²) sobre un N pequeño, con un error relativo aceptable para el θ elegido, y si la energía total se conserva durante la simulación.
+
+## 2. Principios de trabajo
+
+### Desarrollo asistido por IA
+
+El código se escribe con ayuda de asistentes de IA. La sustentación y la demostración se hacen sin ellos, así que la regla principal es: **nada entra al repositorio si su autora no puede explicarlo línea por línea y modificarlo a mano**. Las demás reglas sirven para cumplir esa.
+
+1. **Especificación antes que código.** `ALGORITMO.md` define estructuras, nombres, parámetros y formatos. Cada solicitud a la IA la incluye, de modo que las cinco versiones resultan compatibles.
+2. **Pasos pequeños.** Cada solicitud pide una sola función o un módulo de menos de unas 150 líneas, que se ejecuta y se prueba antes de continuar.
+3. **Pruebas primero.** La prueba de una función se escribe antes que la función, y nunca se ajusta para que pase un código incorrecto.
+4. **Lectura de cada cambio.** La autora lee todo lo generado antes del commit; lo que no puede explicar, no se sube.
+5. **Revisión cruzada.** Todo entra por pull request y lo aprueba la otra integrante, que también debe poder explicarlo.
+6. **Registro.** [`PROMPTS.md`](PROMPTS.md) anota cada solicitud: fecha, autora, resumen y correcciones hechas a mano.
+7. **Dependencias acotadas.** Solo NumPy, Numba, mpi4py, OpenMP, pthreads y CUDA/Thrust. Cualquier otra biblioteca propuesta se rechaza.
+8. **Determinismo.** Semilla fija, mismos valores por defecto en todas las versiones y ninguna aleatoriedad dentro del cálculo.
+9. **Estilo automático.** `ruff` y `black` para Python; `clang-format` para C y CUDA.
+
+### Convenciones de git
+
+- **Ramas:** `main` siempre compila y pasa las pruebas. Cada tarea vive en su rama: `karen/dominio-c`, `karen/v1-multiprocessing`, `camila/v3-openmp`, etc.
+- **Commits** con prefijo y capa: `feat(dominio): construcción del octree por niveles`, `feat(v4): barrera con mutex y variable de condición`, `test(dominio): θ = 0 coincide con la suma directa`, `docs: …`, `perf: …`.
+- **Pull requests:** qué cambia, en qué capa, cómo se probó (salida de `make test`) y qué parte generó la IA. Un pull request que introduce E/S o paralelismo en `dominio/` se rechaza.
+- **Etiquetas:** una por fase cerrada (ver sección 6).
+
+## 3. Arquitectura
+
+GraviTree sigue una arquitectura limpia. La **regla de dependencias** dice que el código interno no conoce al externo: el algoritmo (física, Morton, árbol y recorrido) no sabe si se ejecuta con procesos, hilos, MPI o una GPU, ni de dónde vienen los datos.
+
+| Capa | Contenido | Depende de |
+| --- | --- | --- |
+| Dominio | Partículas, física, Morton, ordenamiento, árbol, recorrido. Funciones puras, sin E/S ni paralelismo | Nada |
+| Aplicación | Casos de uso (simular, verificar, medir) y el puerto `Motor` | Dominio |
+| Adaptadores | Lectura de archivos, CSV de tiempos, línea de comandos | Aplicación y dominio |
+| Versiones | Implementaciones del puerto `Motor`: secuencial, v1 a v5 | Aplicación y dominio |
+| Presentación | Página de resultados, presentación e informe | Solo los CSV de `resultados/` |
+
+### El puerto `Motor`
+
+Cada versión entrega un motor; `simulacion` orquesta el leapfrog y mide cada fase sin saber qué versión está usando. En C (`c/include/gravitree/motor.h`):
+
+```c
+typedef struct {
+    const char *nombre;
+    void (*iniciar)(const Parametros *par, int p);
+    void (*ordenar)(Particulas *ps, Caja *caja);            /* Morton + orden; en MPI, además redistribuye */
+    void (*construir_arbol)(const Particulas *ps, const Caja *caja, Arbol *a);
+    void (*aceleraciones)(const Arbol *a, Particulas *ps);  /* en MPI, incluye el árbol esencial local */
+    void (*kick)(Particulas *ps, double dt_medio);
+    void (*drift)(Particulas *ps, double dt);
+    void (*reunir)(Particulas *ps);                          /* solo MPI; NULL en las demás */
+    void (*cerrar)(void);
+} Motor;
+```
+
+En Python el mismo contrato es un `Protocol` en `python/gravitree/aplicacion/motor.py`. Un paso de simulación es: medio *kick*, *drift*, `ordenar`, `construir_arbol`, `aceleraciones` y medio *kick*. Cada llamada se cronometra por separado, lo que da directamente el desglose por fase que pide el análisis de la GPU.
+
+Con este diseño, `v3_openmp.c` y `v4_pthreads.c` son adaptadores cortos que reparten los rangos del dominio sin copiar el algoritmo, y agregar una sexta versión no exige tocar el dominio.
+
+### Estructura del repositorio
+
+```
+gravitree/
+├── README.md  LICENSE  Makefile  environment.yml  pyproject.toml
+├── .gitignore  .gitattributes  .clang-format
+├── assets/marca/        logo (ícono y horizontal) y paleta.css
+├── docs/                PLAN_DESARROLLO.md  ALGORITMO.md  ARQUITECTURA.md  PROMPTS.md  informe/
+├── python/gravitree/    dominio/  aplicacion/  adaptadores/  versiones/ (secuencial, v1, v2)
+├── c/                   include/gravitree/  src/{dominio,aplicacion,adaptadores,versiones}/  tests/
+├── cuda/                v5: gravitree.cu y notebook de Colab
+├── tools/               genera.py  verifica.py  graficas.py
+├── tests/               golden/  python/
+├── web/                 index.html (presentación)  resultados.html
+├── resultados/          un CSV por versión y equipo
+└── data/                condiciones iniciales grandes (fuera de git)
+```
+
+## 4. Contrato común
+
+Todas las versiones leen y escriben lo mismo, de modo que un solo script verifica las cinco y otro las grafica.
+
+**Entrada.** Archivo de texto con N filas y 7 columnas separadas por espacios: `x y z vx vy vz m`. Las líneas que empiezan con `#` son comentarios. Se trabaja en doble precisión; la única excepción es el kernel de fuerzas de CUDA, en `float`, y se documenta.
+
+**Parámetros comunes:**
+
+| Parámetro | Por defecto | Descripción |
+| --- | --- | --- |
+| `--input` | obligatorio | Archivo de condiciones iniciales |
+| `--steps` | 100 | Pasos de tiempo |
+| `--dt` | 0.001 | Paso de tiempo |
+| `--eps` | 0.01 | Suavizado ε |
+| `--theta` | 0.5 | Criterio de apertura; 0 equivale a la suma directa |
+| `-p` | 1 | Procesos o hilos (en MPI lo fija `mpirun -n`) |
+| `--dump-acc` | — | Guarda las aceleraciones del paso 0 para verificar |
+| `--energy` | — | CSV con la energía de cada paso |
+| `--timing` | — | CSV de tiempos por fase |
+| `--equipo` | — | Etiqueta del computador donde se mide |
+
+**Parámetros propios:** `--estrategia {compartida,local,mensajes}` (v1), `--particion {conteo,costo}` (v2), `--schedule {static,dynamic}` (v3), `--chunk` (v4), `--block` y `--ordenar/--no-ordenar` (v5). Son los puntos donde se hacen los cambios pedidos en la demostración: estrategia de particionado, criterio θ y asignación de partículas a warps.
+
+**Salidas:**
+
+- `--dump-acc`: binario N×3 `float64` con las aceleraciones **en el orden original del archivo**, no en el orden Morton.
+- `--energy`: CSV `paso,cinetica,potencial,total`.
+- `--timing`: CSV `version,equipo,N,p,theta,paso,fase,segundos`, con las fases `orden`, `construccion`, `recorrido`, `integracion` y `comunicacion`.
+
+**Comportamiento:** leapfrog *kick–drift–kick*; las aceleraciones iniciales se calculan antes del primer *kick*; la caja raíz se ajusta a las partículas en cada paso.
+
+## 5. Algoritmo base
+
+El dominio se implementa en C (`c/src/dominio/`) y en Python con Numba (`python/gravitree/dominio/`), con los mismos nombres y la misma estructura. Toda función de trabajo pesado recibe un rango `[desde, hasta)`: paralelizar consiste en repartir rangos, no en reescribir el algoritmo.
+
+| Módulo | Funciones principales | Notas |
+| --- | --- | --- |
+| `io` (adaptador) | `leer_particulas`, `guardar_acc` | Las aceleraciones se devuelven al orden original con la permutación `perm` |
+| `caja` | `caja_raiz` | Cubo mínimo que contiene a todas las partículas |
+| `morton` | `expandir_bits`, `claves_morton` | 21 bits por eje, clave de 63 bits |
+| `orden` | `radix_histograma`, `radix_dispersar`, `permutar` | Radix sort por pasadas de 8 bits, por rangos; la versión secuencial puede usar `qsort` |
+| `prefijas` | `scan_bloque`, `scan_desplazar` | Sumas prefijas de `m`, `m·x`, `m·y`, `m·z` por bloques; dan masa y centro de masa de cualquier rango en O(1) |
+| `arbol` | `contar_hijos`, `escribir_hijos`, `construir_arbol` | Construcción nivel por nivel sobre el arreglo ordenado; arreglos planos `inicio`, `cuenta`, `masa`, `cm`, `lado`, `primer_hijo`, `siguiente` |
+| `fuerzas` | `acc_particula`, `acc_rango`, `acc_directa` | Recorrido sin recursión con el puntero `siguiente`; criterio `lado² < θ²·r²`; cuenta interacciones por partícula como medida de costo |
+| `mpi` (dominio puro) | `distancia_a_caja`, `celdas_para_caja` | Qué celdas y hojas necesita un proceso remoto, según θ y la caja de su dominio |
+| `energia` | `cinetica`, `potencial_directa`, `potencial_bh` | La potencial directa solo para N pequeño |
+| `integrador` | `kick`, `drift` | Por rangos |
+
+**Hojas en la profundidad máxima.** Con 21 niveles, partículas casi superpuestas (frecuentes en distribuciones muy concentradas) pueden compartir la celda más pequeña. El árbol admite hojas con más de una partícula en ese nivel, y `acc_particula` suma de forma directa dentro de ellas. Es la única excepción a «a lo sumo una partícula por celda».
+
+**Reutilización por versión:**
+
+| Versión | Parte de | Qué se paraleliza |
+| --- | --- | --- |
+| v1 multiprocessing | Dominio en Python | `acc_rango` por trozos en orden Morton; el árbol en memoria compartida, reconstruido en cada proceso o enviado por mensajes |
+| v2 MPI | Dominio en Python | Cada proceso recibe un tramo de la curva Morton; intercambia solo las celdas que devuelve `celdas_para_caja` |
+| v3 OpenMP | Dominio en C | `parallel for` sobre los rangos de Morton, radix, scan, niveles y fuerzas; `schedule(dynamic)` para balancear |
+| v4 pthreads | Dominio en C | Los mismos rangos repartidos a mano, barreras entre fases y cola de trozos con contador atómico |
+| v5 CUDA | Dominio en C traducido a kernels | Un kernel por función de rango; `thrust::sort_by_key`; tiempos por fase con `cudaEvent` |
+
+## 6. Fases de desarrollo
+
+Cada fase termina con un criterio de salida verificable y una etiqueta en git. Las fases 3 y 4 dependen solo de las anteriores, por lo que sus versiones se desarrollan en paralelo entre las integrantes.
+
+| Fase | Contenido | Responsable | Etiqueta |
+| --- | --- | --- | --- |
+| 0 | Fundamentos del repositorio | Karen | `v0.1-esqueleto` |
+| 1 | Dominio en C y versión secuencial | Karen | `v0.2-dominio-c` |
+| 2 | Dominio en Python y versión secuencial | Karen | `v0.3-dominio-python` |
+| 3 | Memoria compartida: v1, v3 y v4 | Karen (v1, v4), Camila (v3) | `v0.4-memoria-compartida` |
+| 4 | Memoria distribuida y GPU: v2 y v5 | Karen (v2), Camila (v5) | `v0.5-distribuida-gpu` |
+| 5 | Verificación integral y robustez | Ambas | `v0.9-verificado` |
+| 6 | Medición y análisis | Ambas | — |
+| 7 | Documentación y entrega | Ambas | `v1.0` |
+
+### Fase 0 · Fundamentos del repositorio
+
+- Estructura de carpetas, `Makefile` (`test`, `bench`, `web`), `environment.yml`, `pyproject.toml`, `.gitignore`, `.gitattributes`, `.clang-format`, `LICENSE`.
+- README con la marca, instalación en macOS, Ubuntu y WSL2, y la tabla de versiones.
+- `ALGORITMO.md`, `ARQUITECTURA.md` y `PROMPTS.md`.
+- `tools/genera.py` con tres distribuciones (uniforme, dos cúmulos en colisión y volumen concentrado) y semilla fija; archivo de referencia `tests/golden/ic_2000.txt`.
+
+**Criterio de salida:** `make test` termina sin errores en macOS, Ubuntu y WSL2.
+
+### Fase 1 · Dominio en C y versión secuencial
+
+- Encabezados `dominio.h` y `motor.h`: son el acuerdo entre las versiones en C y CUDA.
+- Módulos del dominio en el orden de la tabla de la sección 5, cada uno con sus pruebas en `c/tests/test_dominio.c`.
+- `simulacion.c`, adaptadores (`io.c`, `tiempos_csv.c`, `cli.c`) y motor secuencial.
+- `tools/verifica.py` y las aceleraciones de referencia de la suma directa sobre el archivo golden.
+
+**Criterio de salida:** pruebas unitarias en verde; θ = 0 coincide con la suma directa (error < 10⁻¹⁰); θ = 0,5 con mediana de error < 10⁻²; energía conservada en 100 pasos (|ΔE/E₀| < 10⁻³).
+
+### Fase 2 · Dominio en Python y versión secuencial
+
+- Traducción del dominio a Python con Numba, con los mismos nombres, arreglos y rangos.
+- Pruebas equivalentes en `tests/python/`.
+- Motor secuencial y CLI con los mismos parámetros que la versión en C.
+
+**Criterio de salida:** pruebas en verde y aceleraciones de Python y C coincidentes para el mismo θ.
+
+### Fase 3 · Memoria compartida (v1, v3, v4)
+
+- **v1 multiprocessing:** las tres estrategias para el árbol (memoria compartida, reconstrucción local y mensajes), con `Pool` creado una sola vez, trozos en orden Morton y comparación medida entre estrategias.
+- **v3 OpenMP:** Morton, radix, scan y niveles en paralelo; fuerzas con `schedule(dynamic)`; compilación con `OMPCC`.
+- **v4 pthreads:** hilos creados una vez por simulación, barrera propia con mutex y variable de condición (macOS no ofrece `pthread_barrier_t`) y cola de trozos con contador atómico; revisión con `-fsanitize=thread`.
+
+**Criterio de salida:** las tres versiones pasan `verifica.py` con distintos valores de p.
+
+### Fase 4 · Memoria distribuida y GPU (v2, v5)
+
+- **v2 MPI:** caja global con `Allreduce`; partición por tramos de la curva Morton (por conteo y ponderada por costo); árbol local; árbol esencial local con `celdas_para_caja` y `Alltoallv`; recolección con `Gatherv`; registro de bytes recibidos por proceso frente al tamaño del árbol completo, como evidencia de que el árbol no se replica.
+- **v5 CUDA:** kernels de caja, Morton, construcción por niveles, fuerzas e integración; `thrust::sort_by_key`; recorrido sin recursión; `cudaEvent` por fase; `compute-sanitizer` (memcheck y racecheck); notebook de Colab ejecutado con sus salidas.
+
+**Criterio de salida:** v2 pasa `verifica.py` con `mpirun -n 1, 2, 4`; v5 pasa con la tolerancia de `float` y sin errores de `compute-sanitizer`.
+
+### Fase 5 · Verificación integral y robustez
+
+- Las cinco versiones contra el archivo golden con θ = 0; 0,3; 0,5 y 0,7.
+- Ejecución con las distribuciones de dos cúmulos y volumen concentrado, observando el balance de carga con un monitor del sistema.
+- Prueba completa sin conexión a internet en los equipos de presentación.
+
+**Criterio de salida:** todas las versiones correctas en las tres distribuciones.
+
+### Fase 6 · Medición y análisis
+
+- Escalado con p = 1, 2, 4, 6, 8, 12 y 16 en los equipos de escritorio (6 núcleos y 12 hilos), incluido el efecto de usar más procesos que núcleos.
+- Desglose por fase en la GPU.
+- Gráficas de speedup, eficiencia y fases con `tools/graficas.py` y la página `web/resultados.html`.
+- Análisis de dónde se aplanan las curvas: núcleos físicos frente a hilos virtuales, ancho de banda de memoria y fracción secuencial.
+
+### Fase 7 · Documentación y entrega
+
+- Informe de máximo seis páginas: diseño de cada versión, mediciones, análisis y verificación.
+- Página de presentación en `web/index.html`.
+- Notebook de CUDA con la sesión ejecutada.
+- Repositorio con su historial y la etiqueta `v1.0`.
+
+## 7. Alcance mínimo y extensiones
+
+El alcance mínimo de cada versión es el que exige el enunciado. Estas partes se consideran extensiones y se implementan después del mínimo:
+
+1. **v2:** partición ponderada por costo (el mínimo es la partición por conteo).
+2. **v1:** comparación exhaustiva de las tres estrategias (el mínimo son dos completas y una tercera con medición acotada).
+3. **v3/v4:** radix sort paralelo (el mínimo es ordenamiento por bloques con mezcla, documentado como fracción secuencial).
+4. **v5:** votación de warp con `__any_sync` para reducir divergencia (el mínimo es el orden Morton).
+
+La verificación de correctitud nunca se considera extensión.
+
+## 8. Pruebas y verificación
+
+**Pruebas unitarias del dominio** (equivalentes en C y Python):
+
+| Módulo | Prueba | Resultado esperado |
+| --- | --- | --- |
+| `morton` | `expandir_bits` con valores conocidos | 1 → 1, 2 → 8, 3 → 9 |
+| `orden` | Entrada desordenada al azar | Mismas aceleraciones en el orden original |
+| `arbol` | Raíz | Masa total y centro de masa global |
+| `arbol` | Cada nodo interno | La suma de `cuenta` de los hijos es la del padre |
+| `arbol` | Recorrido por `siguiente` | Termina en −1, sin ciclos, visita cada hoja una vez |
+| `arbol` | Partículas superpuestas | Hoja de profundidad máxima con varias partículas |
+| `fuerzas` | Dos partículas | Coincide con la fórmula con ε |
+| `fuerzas` | θ = 0 frente a la suma directa | Error relativo < 10⁻¹² |
+| `fuerzas` | Suma directa | Σ mᵢaᵢ ≈ 0 (tercera ley de Newton) |
+| `integrador` | Órbita circular de dos cuerpos | Vuelve cerca del inicio con energía casi constante |
+
+**Verificación de versiones** con `tools/verifica.py`: mediana y percentil 99 del error relativo de las aceleraciones frente a la suma directa, y deriva de energía en 100 pasos.
+
+| Comprobación | Umbral inicial |
+| --- | --- |
+| θ = 0 | Error < 10⁻¹⁰ (10⁻⁵ en CUDA por usar `float`) |
+| θ = 0,5 | Mediana < 10⁻² |
+| Energía, N = 2 000, 100 pasos | \|ΔE/E₀\| < 10⁻³ |
+| Dominio en C frente a dominio en Python | Coincidencia casi a precisión de máquina |
+
+Los umbrales se ajustan con las primeras mediciones y quedan documentados en el informe.

@@ -1,0 +1,156 @@
+# GraviTree · Arquitectura
+
+## Regla de dependencias
+
+El código de adentro no conoce al de afuera. Lo de adentro es el algoritmo (física, Morton, árbol, recorrido), que no sabe si corre con hilos, procesos, MPI o una GPU, ni de dónde salen los datos. Cada versión paralela es un **adaptador** que implementa el mismo **puerto**, el `Motor`, que construye el árbol, calcula fuerzas e integra. Agregar una sexta versión no toca el algoritmo.
+
+| Capa | Qué contiene | Depende de | En GraviTree |
+| --- | --- | --- | --- |
+| 1. Dominio | Reglas puras, sin E/S ni paralelismo | Nada | Partículas, física, Morton, árbol, recorrido |
+| 2. Aplicación | Casos de uso y puertos | Dominio | Simular N pasos, verificar, medir; interfaz `Motor` |
+| 3. Adaptadores | Lo que habla con el mundo | Aplicación y dominio | Lectura de archivos, CSV de tiempos, línea de comandos |
+| 4. Versiones | Implementaciones del puerto `Motor` | Aplicación y dominio | Secuencial, multiprocessing, MPI, OpenMP, pthreads, CUDA |
+| 5. Presentación | Lo que ve una persona | Solo los CSV de `resultados/` | HTML de resultados, HTML de presentación, informe |
+
+Qué significa en la práctica:
+
+- `dominio/` no importa nada de `aplicacion/`, `adaptadores/` ni `versiones/`, no abre archivos, no imprime y no crea hilos ni procesos. En C, `c/src/dominio/*.c` solo incluye la biblioteca estándar y `c/include/gravitree/{dominio,arbol,fisica}.h`.
+- `aplicacion/` solo conoce el dominio y el puerto `Motor`; nunca nombra una versión concreta.
+- Toda función de trabajo pesado del dominio recibe un rango `[desde, hasta)`. Las versiones paralelas solo reparten rangos.
+- Un pull request que mete E/S o paralelismo en `dominio/` se rechaza.
+
+## Estructura
+
+```
+gravitree/
+├── README.md  LICENSE  Makefile  environment.yml  pyproject.toml
+├── .gitignore  .gitattributes  .clang-format
+├── .github/workflows/               ci.yml (opcional): make test en cada pull request
+├── assets/marca/                    logo y paleta (única fuente)
+├── docs/                            ALGORITMO.md  ARQUITECTURA.md  PROMPTS.md  informe/
+├── python/gravitree/
+│   ├── dominio/                     particulas.py  fisica.py  morton.py  arbol.py  fuerzas.py
+│   ├── aplicacion/                  simulacion.py  verificacion.py  medicion.py  motor.py (puerto)
+│   ├── adaptadores/                 io_texto.py  tiempos_csv.py  cli.py
+│   └── versiones/                   secuencial.py  v1_multiprocessing/  v2_mpi/
+├── c/
+│   ├── include/gravitree/           dominio.h  arbol.h  fisica.h  motor.h (puerto)  io.h
+│   ├── src/dominio/                 morton.c  orden.c  arbol.c  fuerzas.c  fisica.c
+│   ├── src/aplicacion/              simulacion.c  medicion.c
+│   ├── src/adaptadores/             io.c  tiempos_csv.c  cli.c
+│   ├── src/versiones/               secuencial.c  v3_openmp.c  v4_pthreads.c  barrera.c
+│   └── tests/                       test_dominio.c  test_versiones.c
+├── cuda/                            v5: gravitree.cu + GraviTree_CUDA.ipynb (Colab)
+├── tools/                           genera.py  verifica.py  graficas.py
+├── tests/                           golden/  python/ (pytest por capa)
+├── web/                             index.html  resultados.html
+├── resultados/                      un CSV por versión y equipo
+└── data/                            condiciones iniciales grandes (fuera de git)
+```
+
+## El puerto `Motor`
+
+Es el centro del diseño. `simulacion` solo llama a estas funciones; cada versión entrega su motor.
+
+**En C** (`c/include/gravitree/motor.h`):
+
+```c
+typedef struct {
+    const char *nombre;                                       /* "openmp", "pthreads"... */
+    void (*iniciar)(Parametros *par, int p);                  /* crea hilos, pools, etc. */
+    void (*ordenar)(Particulas *ps);                          /* claves Morton + orden; en MPI, además redistribuye */
+    void (*construir_arbol)(const Particulas *ps, Arbol *a);  /* prefijas y niveles, sobre partículas ya ordenadas */
+    void (*aceleraciones)(const Arbol *a, Particulas *ps);
+    void (*kick)(Particulas *ps, double dt_medio);            /* v += a · dt_medio */
+    void (*drift)(Particulas *ps, double dt);                 /* x += v · dt */
+    void (*reunir)(Particulas *ps);                           /* solo MPI: junta las partículas en el proceso 0; NULL en las demás */
+    void (*cerrar)(void);
+} Motor;
+```
+
+**En Python** (`python/gravitree/aplicacion/motor.py`), el mismo contrato con un `Protocol`:
+
+```python
+class Motor(Protocol):
+    nombre: str
+    reunir: Callable[[Particulas], None] | None   # solo MPI; None en las demás
+
+    def iniciar(self, par: Parametros, p: int) -> None: ...
+    def ordenar(self, ps: Particulas) -> None: ...
+    def construir_arbol(self, ps: Particulas) -> Arbol: ...
+    def aceleraciones(self, arbol: Arbol, ps: Particulas) -> None: ...
+    def kick(self, ps: Particulas, dt_medio: float) -> None: ...
+    def drift(self, ps: Particulas, dt: float) -> None: ...
+    def cerrar(self) -> None: ...
+```
+
+**Qué guarda `Particulas` (`c/include/gravitree/dominio.h`).** Además de posiciones, velocidades, masas y aceleraciones, guarda el estado del orden, para que `ordenar` y `construir_arbol` se comuniquen sin argumentos extra:
+
+| Campo | Lo escribe | Lo lee | Qué es |
+| --- | --- | --- | --- |
+| `claves` | `ordenar` | `construir_arbol` | Clave Morton de 63 bits de cada partícula, ya ordenadas de menor a mayor |
+| `perm` | `ordenar` | `construir_arbol`, salidas | `perm[k]` = índice en el archivo original de la partícula que está en la posición `k`. `ordenar` la compone con la del paso anterior, así que siempre apunta al orden del archivo; `--dump-acc` la usa para deshacer el orden |
+| `caja` | `ordenar` | `construir_arbol` | Cubo raíz de este paso (`caja_raiz`), con el que se calcularon las claves |
+
+En Python, `Particulas` tiene los mismos campos (arreglos de NumPy `claves`, `perm` y la `caja`).
+
+**Por qué esta división.** `ordenar` va aparte de `construir_arbol` porque es la fase que más cambia entre versiones (`qsort` en la secuencial, radix por rangos en OpenMP y pthreads, `thrust::sort_by_key` en CUDA, redistribución entre procesos en MPI) y porque se mide por separado. `kick` y `drift` van aparte para que `simulacion`, y no cada versión, sea dueña del leapfrog.
+
+## El paso de tiempo: `simulacion` orquesta el leapfrog
+
+`simulacion` es la única que conoce el orden *kick–drift–kick*. Cronometra cada llamada al `Motor` por separado y la anota en la fase del CSV de `--timing` (tabla en `docs/ALGORITMO.md`).
+
+```
+iniciar(par, p)
+ordenar → construir_arbol → aceleraciones          # aceleraciones del paso 0, antes del primer kick
+si --dump-acc: reunir (si existe) y guardar acc en el orden original   # sin cronometrar
+repetir --steps veces:
+    kick(dt/2)                                      # integracion
+    drift(dt)                                       # integracion
+    ordenar                                         # orden        (menos su comunicación interna)
+    construir_arbol                                 # construccion (menos su comunicación interna)
+    aceleraciones                                   # recorrido    (menos su comunicación interna)
+    kick(dt/2)                                      # integracion
+    si --energy: reunir (si existe) y escribir la energía del paso   # sin cronometrar
+reunir (si existe)                                  # comunicacion
+cerrar()
+```
+
+`simulacion` revisa `reunir != NULL` (o `is not None`) antes de llamarla; no pregunta qué versión es.
+
+**La energía no se cronometra.** Calcular la energía, y la llamada a `reunir` que necesita, no entra en ninguna fase. Igual con el `--dump-acc` del paso 0, que es solo para verificar. Las mediciones de escalado (`make bench`) se corren **sin `--energy`**.
+
+**Comunicación interna: `medicion_sumar`.** `aplicacion/medicion` ofrece `medicion_sumar(fase, segundos)`. Una versión la llama cuando se comunica dentro de una llamada al `Motor`; en MPI, por ejemplo, los `Alltoallv` de la redistribución en `ordenar` y del árbol esencial en `aceleraciones`:
+
+```
+t0 = reloj(); Alltoallv(...); medicion_sumar(COMUNICACION, reloj() - t0)
+```
+
+`simulacion` lee cuánto se sumó a `comunicacion` durante cada llamada y **lo resta** del tiempo de la fase que la contiene. Ejemplo: si `aceleraciones` tardó 2,0 s y 0,3 s fueron `Alltoallv`, se anotan 1,7 s en `recorrido` y 0,3 s en `comunicacion`. Así `comunicacion` refleja **toda** la comunicación de MPI (la interna y la de `reunir`) y ningún tiempo se cuenta dos veces. Las versiones sin comunicación nunca llaman a `medicion_sumar`, y su `comunicacion` queda en 0.
+
+## Cómo encaja cada versión
+
+| Versión | Dónde vive | Usa el dominio de |
+| --- | --- | --- |
+| Secuencial (Python) | `python/gravitree/versiones/secuencial.py` | `python/gravitree/dominio/` |
+| v1 multiprocessing | `python/gravitree/versiones/v1_multiprocessing/` | `python/gravitree/dominio/` |
+| v2 MPI | `python/gravitree/versiones/v2_mpi/` | `python/gravitree/dominio/` (además reparte partículas entre procesos) |
+| Secuencial (C) | `c/src/versiones/secuencial.c` | `c/src/dominio/` |
+| v3 OpenMP | `c/src/versiones/v3_openmp.c` | `c/src/dominio/` |
+| v4 pthreads | `c/src/versiones/v4_pthreads.c` | `c/src/dominio/` |
+| v5 CUDA | `cuda/` | Traducción de `c/src/dominio/` a kernels, con la misma división en archivos y fases |
+
+`v3_openmp.c` y `v4_pthreads.c` son adaptadores de 150 a 250 líneas que reparten los rangos del dominio sin copiar el algoritmo.
+
+**Funciones del dominio que existen para paralelizar.** Siguen siendo dominio puro (sin hilos ni mensajes); las versiones solo deciden quién llama a cada rango:
+
+| Necesidad | Funciones del dominio | Quién las usa |
+| --- | --- | --- |
+| Ordenar por clave | `ordenar_por_clave` (`qsort`) | Solo la secuencial |
+| Ordenar por clave en paralelo | `radix_histograma`, `radix_dispersar` | OpenMP, pthreads (multiprocessing si lo necesita) |
+| Sumas prefijas en paralelo | `scan_bloque`, `scan_desplazar` | `prefijas` y `arbol` en todas; en paralelo, OpenMP y pthreads |
+| Árbol esencial de MPI | `distancia_a_caja`, `celdas_para_caja` | MPI |
+
+Las hojas de profundidad 21 pueden tener más de una partícula. Es la única excepción a «a lo sumo una partícula por hoja», y `acc_particula` hace suma directa dentro de ellas (ver `docs/ALGORITMO.md`, módulo `arbol`).
+
+**Una celda que contiene a `i` nunca se acepta.** `acc_particula` abre siempre la celda con `inicio <= i < inicio + cuenta`, aunque el criterio θ la acepte. Con θ > 1/√3 el criterio puede aceptar la celda propia y la partícula se atraería a sí misma. `celdas_para_caja` aplica la misma regla a la caja remota (ver `docs/ALGORITMO.md`, módulos `fuerzas` y `esencial`).
