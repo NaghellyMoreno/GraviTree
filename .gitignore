@@ -27,5 +27,6 @@ web/resultados/
 
 # Sistema
 .DS_Store
-
 .vscode/
+# Windows los crea al descargar un archivo (p. ej. notebook.ipynb:Zone.Identifier)
+*:Zone.Identifier
