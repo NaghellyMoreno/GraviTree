@@ -25,6 +25,8 @@ LDLIBS += -lm
 
 BUILD := build
 PRUEBAS_C := $(wildcard c/tests/*.c)
+# Apoyo común de las pruebas (generadores): se enlaza con cada prueba.
+APOYO_C := $(wildcard c/tests/apoyo/*.c)
 FUENTES_C := $(wildcard c/src/dominio/*.c c/src/aplicacion/*.c c/src/adaptadores/*.c)
 # Versiones que compilan con $(CC) sin banderas extra (OpenMP y pthreads llevan las suyas).
 VERSIONES_C := $(wildcard c/src/versiones/secuencial.c)
@@ -58,7 +60,7 @@ else
 	@set -e; for t in $(PRUEBAS_C); do \
 		bin=$(BUILD)/test/$$(basename $$t .c); \
 		echo "CC $$t"; \
-		$(CC) $(CPPFLAGS) $(CFLAGS) $$t $(FUENTES_C) -o $$bin $(LDLIBS); \
+		$(CC) $(CPPFLAGS) $(CFLAGS) $$t $(APOYO_C) $(FUENTES_C) -o $$bin $(LDLIBS); \
 		./$$bin; \
 	done
 endif

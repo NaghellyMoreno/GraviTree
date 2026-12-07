@@ -164,4 +164,42 @@ void radix_dispersar(const uint64_t *claves, const int *perm,
 void permutar(const double *origen, const int *perm, int desde, int hasta,
               double *destino);
 
+/* ---- fuerzas.c ---- */
+
+/*
+ * Núcleo, con G = 1: la masa m en p acelera a i con m·d / (|d|² + ε²)^(3/2),
+ * d = p − x_i. Es el mismo para partículas y para monopolos de celda.
+ * Todos los índices son del arreglo ordenado por Morton.
+ */
+
+/*
+ * Verdadero si la celda nodo se puede usar como una sola masa para i:
+ * falso si la celda contiene a i (para cualquier θ); si no, lado² < θ²·r²,
+ * con r la distancia de i al centro de masa de la celda. Con θ = 0 nunca.
+ */
+int celda_aceptable(const Arbol *a, const Particulas *ps, int nodo, int i,
+                    double theta);
+
+/*
+ * Aceleración de i por recorrido sin pila desde la raíz: acc[0..2]. Si
+ * interacciones no es NULL, escribe ahí cuántas celdas aceptadas y
+ * partículas sumó. Con θ = 0 son exactamente N − 1.
+ */
+void acc_particula(const Arbol *a, const Particulas *ps, int i, double theta,
+                   double eps, double acc[3], int *interacciones);
+
+/*
+ * acc_particula para i en [desde, hasta): escribe ps->ax/ay/az[i] y, si
+ * interacciones (longitud ps->n) no es NULL, interacciones[i]. Cada i
+ * escribe solo sus posiciones: los hilos se reparten subrangos.
+ */
+void acc_rango(const Arbol *a, Particulas *ps, int desde, int hasta,
+               double theta, double eps, int *interacciones);
+
+/*
+ * Suma directa O(N²) para i en [desde, hasta), sobre las N fuentes y
+ * saltando j == i. Escribe ps->ax/ay/az[i]. Es la referencia de las pruebas.
+ */
+void acc_directa(const Particulas *ps, int desde, int hasta, double eps);
+
 #endif /* GRAVITREE_DOMINIO_H */
