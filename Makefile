@@ -1,5 +1,5 @@
 # GraviTree · Makefile
-# Objetivos: make test | make bench | make web | make clean
+# Objetivos: make test | make claves | make bench | make web | make clean
 # Funciona igual en macOS, Ubuntu y WSL2.
 
 SISTEMA := $(shell uname -s)
@@ -27,7 +27,7 @@ FUENTES_C := $(wildcard c/src/dominio/*.c c/src/aplicacion/*.c c/src/adaptadores
 # Versiones que compilan con $(CC) sin banderas extra (OpenMP y pthreads llevan las suyas).
 VERSIONES_C := $(wildcard c/src/versiones/secuencial.c)
 
-.PHONY: test test-c compilar-c test-python bench web clean
+.PHONY: test test-c compilar-c test-python claves bench web clean
 
 test: test-c test-python
 
@@ -63,6 +63,14 @@ test-python:
 	@$(PYTHON) -m pytest -q tests/python; s=$$?; \
 	if [ $$s -eq 5 ]; then echo "test-python: sin pruebas de Python todavía"; exit 0; fi; \
 	exit $$s
+
+# Herramienta (no es prueba): primeras 10 claves Morton ordenadas del golden,
+# para compararlas con el notebook de Python.
+claves:
+	@mkdir -p $(BUILD)
+	$(CC) $(CPPFLAGS) $(CFLAGS) c/herramientas/imprimir_claves.c \
+		$(wildcard c/src/dominio/*.c) -o $(BUILD)/imprimir_claves $(LDLIBS)
+	./$(BUILD)/imprimir_claves tests/golden/ic_2000.txt
 
 bench:
 	@echo "bench: pendiente (se define cuando existan las versiones)"

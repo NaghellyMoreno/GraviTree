@@ -10,6 +10,18 @@ Si las 5 versiones leen y escriben lo mismo, un solo script verifica todas y uno
 
 **Entrada.** Archivo de texto con N filas y 7 columnas separadas por espacios: `x y z vx vy vz m`. Las líneas que empiezan con `#` son comentarios. Todo en doble precisión (la excepción es el kernel de fuerzas de CUDA, en `float`, y se documenta).
 
+**Condiciones iniciales.** Las genera `tools/genera.py` (`--dist`, `-n`, `--seed`, `--output`), con semilla 42 por defecto, G = 1 y masa total 1 (cada partícula pesa 1/N):
+
+| `--dist` | Posiciones | Velocidades |
+| --- | --- | --- |
+| `uniforme` | uniformes en el **cubo unitario [0, 1)³**, como dice el enunciado | en reposo |
+| `cumulos` | dos esferas de Plummer (radio de escala 0,1) centradas en x = −0,6 y x = +0,6 | ±0,3 en x, una hacia la otra |
+| `concentrado` | una esfera de Plummer compacta (radio de escala 0,05) en el origen | en reposo |
+
+**Nota:** `cumulos` y `concentrado` están centrados en el origen y pueden tener coordenadas negativas. El dominio no asume el cubo unitario: `caja_raiz` se ajusta a los datos en cada paso.
+
+En Plummer se descarta el 1 % exterior de la masa. El archivo golden es `tests/golden/ic_2000.txt`, generado con `python tools/genera.py --dist uniforme -n 2000 --seed 42 --output tests/golden/ic_2000.txt`. Si cambia `genera.py`, se regenera con ese mismo comando.
+
 **Parámetros**, con los mismos nombres en todas las versiones:
 
 | Parámetro | Por defecto | Para qué |

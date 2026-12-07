@@ -45,9 +45,12 @@ def test_otra_semilla_otro_resultado(dist):
     assert not np.array_equal(pos_a, pos_b)
 
 
-def test_uniforme_dentro_del_cubo_y_en_reposo():
+def test_uniforme_en_cubo_unitario_y_en_reposo():
     pos, vel, _ = genera.generar("uniforme", 2000, 42)
-    assert np.all(pos >= -1.0) and np.all(pos <= 1.0)
+    # Cubo unitario [0, 1)^3, como dice el enunciado.
+    assert np.all(pos >= 0.0) and np.all(pos < 1.0)
+    # Llena el cubo en cada eje (no queda en un trozo de él).
+    assert np.all(pos.min(axis=0) < 0.05) and np.all(pos.max(axis=0) > 0.95)
     assert np.all(vel == 0.0)
 
 
@@ -62,8 +65,9 @@ def test_cumulos_separados_y_acercandose():
 def test_concentrado_mas_compacto_que_uniforme():
     pos_c, _, _ = genera.generar("concentrado", 2000, 42)
     pos_u, _, _ = genera.generar("uniforme", 2000, 42)
-    r_c = np.median(np.linalg.norm(pos_c, axis=1))
-    r_u = np.median(np.linalg.norm(pos_u, axis=1))
+    # Distancia al centro de cada distribución: el cubo uniforme no está centrado en 0.
+    r_c = np.median(np.linalg.norm(pos_c - pos_c.mean(axis=0), axis=1))
+    r_u = np.median(np.linalg.norm(pos_u - pos_u.mean(axis=0), axis=1))
     assert r_c < r_u / 5
 
 
