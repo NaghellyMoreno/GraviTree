@@ -15,3 +15,4 @@ Evidencia honesta del uso de IA y guion para estudiar. Una fila por prompt (ver 
 | 2026-12-07 | Karen | Registrar los prompts de la sesión en este archivo | Ninguna |
 | 2026-12-07 | Karen | `tools/genera.py` con su prueba primero (`tests/python/test_genera.py`) y golden `ic_2000.txt` | Ninguna |
 | 2026-12-07 | Karen | Fase 1, paso 2: `arbol.h`, `caja.c`, `morton.c`, `scan.c` y `orden.c` con pruebas primero en `c/tests/test_dominio.c` | Revisadas las 6 decisiones; aceptadas sin cambios |
+| 2026-12-07 | Karen | Fase 1, paso 3: `prefijas.c` y `arbol.c` (construcción por niveles en fases por rango) con pruebas primero en `c/tests/test_prefijas.c` y `c/tests/test_arbol.c` | Pendiente de revisión |
