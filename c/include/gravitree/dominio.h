@@ -202,4 +202,38 @@ void acc_rango(const Arbol *a, Particulas *ps, int desde, int hasta,
  */
 void acc_directa(const Particulas *ps, int desde, int hasta, double eps);
 
+/* ---- esencial.c ---- */
+
+/*
+ * Árbol esencial (LET) de MPI, como geometría pura: decide qué celdas del
+ * árbol local necesita un proceso remoto, sin enviar nada.
+ */
+
+/* Caja alineada con los ejes, con lados que pueden ser distintos. */
+typedef struct {
+  double min_x, min_y, min_z;
+  double max_x, max_y, max_z;
+} CajaEjes;
+
+/* Caja ajustada a las partículas [desde, hasta), sin margen. desde < hasta.
+ */
+void caja_ajustada(const Particulas *ps, int desde, int hasta, CajaEjes *caja);
+
+/* Distancia euclídea mínima del punto a la caja; 0 si está adentro. */
+double distancia_a_caja(double x, double y, double z, CajaEjes caja);
+
+/*
+ * Recorre el árbol local sin pila contra la caja de un proceso remoto, con
+ * d = distancia_a_caja(cm, caja). Devuelve dos listas de índices de nodo:
+ *  - celdas: aceptadas (lado² < θ²·d²); se envían como (masa, cm).
+ *  - hojas: hojas a las que se llegó sin aceptarlas; se envían sus
+ *    partículas [inicio, inicio+cuenta).
+ * Escribe a lo sumo cap_celdas y cap_hojas índices y deja en *n_celdas y
+ * *n_hojas cuántos hacen falta. Con cap = 0 (y punteros NULL) solo cuenta:
+ * el llamador reserva y vuelve a llamar.
+ */
+void celdas_para_caja(const Arbol *a, CajaEjes caja, double theta, int *celdas,
+                      int cap_celdas, int *n_celdas, int *hojas, int cap_hojas,
+                      int *n_hojas);
+
 #endif /* GRAVITREE_DOMINIO_H */

@@ -9,6 +9,7 @@
 #include "gravitree/arbol.h"
 #include "gravitree/dominio.h"
 
+#include "apoyo/estadistica.h"
 #include "apoyo/generadores.h"
 
 #include <math.h>
@@ -59,53 +60,6 @@ static Arbol *construir(const Particulas *ps) {
   Arbol *a = arbol_crear(ps->n);
   arbol_construir(a, ps);
   return a;
-}
-
-/* Copia de las aceleraciones de ps: 3n doubles, x luego y luego z. */
-static double *copiar_acc(const Particulas *ps) {
-  int n = ps->n;
-  double *c = malloc(3 * (size_t)n * sizeof(double));
-  memcpy(c, ps->ax, n * sizeof(double));
-  memcpy(c + n, ps->ay, n * sizeof(double));
-  memcpy(c + 2 * n, ps->az, n * sizeof(double));
-  return c;
-}
-
-/* error[i] = |a − ref| / |ref|, con a en ps y ref de copiar_acc. */
-static void errores(const Particulas *ps, const double *ref, double *error) {
-  int n = ps->n;
-  for (int i = 0; i < n; i++) {
-    double rx = ref[i], ry = ref[n + i], rz = ref[2 * n + i];
-    double dx = ps->ax[i] - rx, dy = ps->ay[i] - ry, dz = ps->az[i] - rz;
-    error[i] =
-        sqrt(dx * dx + dy * dy + dz * dz) / sqrt(rx * rx + ry * ry + rz * rz);
-  }
-}
-
-static int comparar_double(const void *p, const void *q) {
-  double a = *(const double *)p, b = *(const double *)q;
-  return (a > b) - (a < b);
-}
-
-/* Cuantil q de v (lo ordena): el elemento en la posición ⌊q·(n−1)⌋. Un NaN
- * se ordena como el mayor, para que no se esconda. */
-static double cuantil(double *v, int n, double q) {
-  for (int i = 0; i < n; i++) {
-    if (isnan(v[i]))
-      v[i] = INFINITY;
-  }
-  qsort(v, n, sizeof(double), comparar_double);
-  return v[(int)(q * (n - 1))];
-}
-
-/* Máximo de v; un NaN cuenta como infinito. */
-static double maximo(const double *v, int n) {
-  double m = 0.0;
-  for (int i = 0; i < n; i++) {
-    if (!(v[i] <= m)) /* verdadero también con NaN */
-      m = isnan(v[i]) ? INFINITY : v[i];
-  }
-  return m;
 }
 
 static int todas_finitas(const Particulas *ps) {
