@@ -1,0 +1,60 @@
+# GraviTree · Makefile
+# Objetivos: make test | make bench | make web | make clean
+# Funciona igual en macOS, Ubuntu y WSL2.
+
+SISTEMA := $(shell uname -s)
+
+# make ya define CC=cc; solo se cambia si nadie lo pasó desde afuera.
+ifeq ($(origin CC),default)
+CC = $(if $(filter Darwin,$(SISTEMA)),clang,gcc)
+endif
+
+# OpenMP: Apple clang no lo trae, en macOS se usa gcc de Homebrew.
+ifeq ($(SISTEMA),Darwin)
+OMPCC ?= gcc-16
+else
+OMPCC ?= gcc
+endif
+
+PYTHON ?= python
+CFLAGS ?= -std=gnu11 -O2 -Wall -Wextra
+CPPFLAGS += -Ic/include
+LDLIBS += -lm
+
+BUILD := build
+PRUEBAS_C := $(wildcard c/tests/*.c)
+FUENTES_C := $(wildcard c/src/dominio/*.c c/src/aplicacion/*.c c/src/adaptadores/*.c)
+
+.PHONY: test test-c test-python bench web clean
+
+test: test-c test-python
+
+test-c:
+ifeq ($(strip $(PRUEBAS_C)),)
+	@echo "test-c: sin pruebas de C todavía"
+else
+	@mkdir -p $(BUILD)
+	@set -e; for t in $(PRUEBAS_C); do \
+		bin=$(BUILD)/$$(basename $$t .c); \
+		echo "CC $$t"; \
+		$(CC) $(CPPFLAGS) $(CFLAGS) $$t $(FUENTES_C) -o $$bin $(LDLIBS); \
+		./$$bin; \
+	done
+endif
+
+test-python:
+	@$(PYTHON) -m pytest -q tests/python; s=$$?; \
+	if [ $$s -eq 5 ]; then echo "test-python: sin pruebas de Python todavía"; exit 0; fi; \
+	exit $$s
+
+bench:
+	@echo "bench: pendiente (se define cuando existan las versiones)"
+
+web:
+	@mkdir -p web/resultados web/marca
+	@cp assets/marca/* web/marca/
+	@if ls resultados/*.csv >/dev/null 2>&1; then cp resultados/*.csv web/resultados/; \
+	else echo "web: no hay CSV en resultados/ todavía"; fi
+
+clean:
+	rm -rf $(BUILD)

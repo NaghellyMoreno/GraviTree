@@ -1,0 +1,29 @@
+# Datos grandes (fuera de git)
+data/*
+!data/.gitkeep
+
+# Binarios y compilación
+build/
+*.o
+*.a
+*.so
+*.dylib
+*.out
+*.exe
+*.bin
+!tests/golden/**
+
+# Python
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+
+# Generados por make web
+web/marca/
+web/resultados/
+
+# Sistema
+.DS_Store

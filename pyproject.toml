@@ -1,0 +1,37 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gravitree"
+version = "0.1.0"
+description = "Simulación gravitacional de N cuerpos con Barnes-Hut en cinco versiones paralelas."
+readme = "README.md"
+license = { file = "LICENSE" }
+authors = [{ name = "Karen Moreno" }, { name = "Camila Giraldo" }]
+requires-python = ">=3.12"
+dependencies = ["numpy", "numba"]
+
+[project.optional-dependencies]
+mpi = ["mpi4py"]
+
+[tool.setuptools.package-dir]
+"" = "python"
+
+[tool.setuptools.packages.find]
+where = ["python"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests/python"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["python", "tests", "tools"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B"]
+
+[tool.black]
+line-length = 100
+target-version = ["py312"]

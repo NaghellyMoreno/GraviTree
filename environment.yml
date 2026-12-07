@@ -1,0 +1,16 @@
+# Entorno de GraviTree. MPI y mpi4py NO van aquí: cada equipo usa el MPI
+# del sistema (Homebrew en macOS, apt en Ubuntu/WSL2). Ver README.
+name: gravitree
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12
+  - numpy
+  - numba
+  - matplotlib
+  - pytest
+  - ruff
+  - black
+  - pip
+  - pip:
+      - -e .
