@@ -34,7 +34,7 @@ El código se escribe con ayuda de asistentes de IA. La sustentación y la demos
 
 ### Convenciones de git
 
-- **Ramas:** `main` siempre compila y pasa las pruebas. Cada tarea vive en su rama: `karen/dominio-c`, `karen/v1-multiprocessing`, `camila/v3-openmp`, etc.
+- **Ramas:** `main` siempre compila y pasa las pruebas. Cada tarea vive en su rama, con el formato `<tipo>/<tarea-corta>` y los mismos tipos que los prefijos de los commits (`feat/`, `fix/`, `docs/`, `test/`, `refactor/`): `feat/genera-distribuciones`, `feat/dominio-c`, `feat/v1-multiprocessing`, `feat/v3-openmp`, etc.
 - **Commits** con prefijo y capa: `feat(dominio): construcción del octree por niveles`, `feat(v4): barrera con mutex y variable de condición`, `test(dominio): θ = 0 coincide con la suma directa`, `docs: …`, `perf: …`.
 - **Pull requests:** qué cambia, en qué capa, cómo se probó (salida de `make test`) y qué parte generó la IA. Un pull request que introduce E/S o paralelismo en `dominio/` se rechaza.
 - **Etiquetas:** una por fase cerrada (ver sección 6).

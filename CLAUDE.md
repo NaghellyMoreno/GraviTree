@@ -65,7 +65,7 @@ Las 5 versiones aceptan los mismos parámetros (`--input --steps --dt --eps --th
 - **Nombres en español** (funciones, variables, archivos, commits): `construir_arbol`, `acc_rango`, `desde`, `hasta`.
 - C: `gnu11`, sin recursión, sin variables globales, `malloc`/`free` con un destructor por estructura, sin advertencias con `-Wall -Wextra`.
 - Python: sin clases ni punteros en el dominio, solo arreglos de NumPy (se traduce a C y CUDA).
-- Ramas: `main` siempre funciona; una rama por tarea (`karen/dominio-c`, `camila/v3-openmp`).
+- Ramas: `main` siempre funciona; una rama por tarea con el formato `<tipo>/<tarea-corta>`, con los mismos tipos que los prefijos de los commits (`feat/`, `fix/`, `docs/`, `test/`, `refactor/`): `feat/genera-distribuciones`, `feat/dominio-c`, `feat/v3-openmp`.
 - Commits con prefijo y capa: `feat(dominio): ...`, `test(dominio): ...`, `feat(v4): ...`.
 
 ## Comandos
