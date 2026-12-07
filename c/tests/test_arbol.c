@@ -119,6 +119,32 @@ static Particulas generar_plummer(int n, uint64_t semilla, double a, double c) {
   return ps;
 }
 
+/*
+ * n_unicas partículas en posiciones uniformes distintas y n_grupos grupos de
+ * tam partículas con coordenadas idénticas, cada grupo en una posición
+ * uniforme. Masa 1/N.
+ */
+static Particulas generar_repetidas(int n_unicas, int n_grupos, int tam,
+                                    uint64_t semilla) {
+  int n = n_unicas + n_grupos * tam;
+  Particulas ps = particulas_crear(n);
+  int i = 0;
+  for (int u = 0; u < n_unicas + n_grupos; u++) {
+    double x = uniforme01(&semilla);
+    double y = uniforme01(&semilla);
+    double z = uniforme01(&semilla);
+    int copias = u < n_unicas ? 1 : tam;
+    for (int c = 0; c < copias; c++, i++) {
+      ps.x[i] = x;
+      ps.y[i] = y;
+      ps.z[i] = z;
+      ps.m[i] = 1.0 / n;
+    }
+  }
+  ordenar_particulas(&ps);
+  return ps;
+}
+
 /* Partículas dadas a mano, con masa 1. */
 static Particulas desde_puntos(int n, const double (*p)[3]) {
   Particulas ps = particulas_crear(n);
@@ -486,6 +512,65 @@ static void test_i9(void) {
   particulas_liberar(&chico);
 }
 
+/* ---- R1 y R2: partículas repetidas ---- */
+
+/* Toda hoja con cuenta > 1 está en el nivel 21 y sus claves son iguales.
+ * Devuelve cuántas hojas tienen cuenta == tam (o -1 si falla la regla). */
+static int hojas_repetidas(const Arbol *a, const Particulas *ps, int tam) {
+  int con_tam = 0;
+  for (int p = 0; p < a->n_nodos; p++) {
+    if (!es_hoja(a, p) || a->cuenta[p] == 1) {
+      continue;
+    }
+    int ini = a->inicio[p];
+    if (nivel_de(a, p) != ARBOL_NIVEL_MAX) {
+      return -1;
+    }
+    for (int i = ini; i < ini + a->cuenta[p]; i++) {
+      if (ps->claves[i] != ps->claves[ini]) {
+        return -1;
+      }
+    }
+    con_tam += a->cuenta[p] == tam;
+  }
+  return con_tam;
+}
+
+static void test_repetidas(void) {
+  /* R1: 1000 pares. Cada par es una cadena hasta el nivel 21, así que hay
+   * mucho más que la estimación inicial 2N+1 y la capacidad crece varias
+   * veces. */
+  Particulas r1 = generar_repetidas(0, 1000, 2, 42);
+  Arbol *a = construir(&r1);
+  printf("        R1: %d nodos, capacidad %d (inicial %d)\n", a->n_nodos,
+         a->capacidad, 2 * r1.n + 1);
+  invariantes(a, &r1, "R1 pares");
+  revisar("R1: más de 4N+2 nodos (varias duplicaciones desde 2N+1)",
+          a->n_nodos > 4 * r1.n + 2);
+  revisar("R1: hojas con cuenta > 1 en nivel 21 y con la misma clave",
+          hojas_repetidas(a, &r1, 2) == 1000);
+  /* Desde un árbol mínimo, un solo nivel puede no caber en el doble. */
+  Arbol *chico = arbol_crear(1);
+  arbol_construir(chico, &r1);
+  revisar("R1: desde arbol_crear(1) da lo mismo, bit a bit",
+          arboles_iguales(a, chico));
+  arbol_destruir(chico);
+  arbol_destruir(a);
+  particulas_liberar(&r1);
+
+  /* R2: 1000 únicas y 200 grupos de 5. */
+  Particulas r2 = generar_repetidas(1000, 200, 5, 43);
+  a = construir(&r2);
+  printf("        R2: %d nodos\n", a->n_nodos);
+  invariantes(a, &r2, "R2 grupos");
+  revisar("R2: hojas con cuenta > 1 en nivel 21 y con la misma clave",
+          hojas_repetidas(a, &r2, 5) >= 0);
+  revisar("R2: exactamente 200 hojas con cuenta 5",
+          hojas_repetidas(a, &r2, 5) == 200);
+  arbol_destruir(a);
+  particulas_liberar(&r2);
+}
+
 int main(void) {
   printf("test_arbol\n");
   test_a1();
@@ -495,6 +580,7 @@ int main(void) {
   test_a5();
   test_invariantes();
   test_i9();
+  test_repetidas();
   if (fallas > 0) {
     printf("test_arbol: %d fallas\n", fallas);
     return 1;
