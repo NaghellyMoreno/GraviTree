@@ -1,0 +1,72 @@
+# GraviTree · Reglas del proyecto
+
+Simulación de N cuerpos con Barnes-Hut (octree ordenado por Morton, recorrido sin recursión) en 5 versiones paralelas. Plan completo: `docs/PLAN_DESARROLLO.md`.
+
+**Regla de oro:** nada entra al repositorio si quien lo sube no puede explicarlo línea por línea y cambiarlo a mano. La sustentación y la demo son sin IA.
+
+## Documentos de referencia
+
+- `docs/ALGORITMO.md` — contrato común (entrada, parámetros, salidas) y módulos del algoritmo base. **Fuente de verdad.** Leerlo antes de escribir código; no inventar nombres, parámetros ni formatos que no estén ahí.
+- `docs/ARQUITECTURA.md` — capas, regla de dependencias y puerto `Motor`.
+- `docs/PROMPTS.md` — registro del uso de IA.
+
+## Arquitectura limpia
+
+Capas: dominio → aplicación → adaptadores → versiones → presentación.
+
+**Regla de dependencias (no negociable):**
+- `dominio/` (Python `python/gravitree/dominio/`, C `c/src/dominio/`) **no importa nada de afuera**: ni `aplicacion`, ni `adaptadores`, ni `versiones`. Sin E/S (no abre archivos, no imprime), sin paralelismo (ni hilos, ni procesos, ni MPI, ni OpenMP).
+- `aplicacion/` depende solo del dominio y del puerto `Motor`; nunca nombra una versión concreta.
+- `adaptadores/` y `versiones/` pueden depender de aplicación y dominio.
+- `web/` y el informe solo leen los CSV de `resultados/`.
+- Toda función de trabajo pesado del dominio recibe un rango `[desde, hasta)`. Paralelizar = repartir rangos, nunca copiar el algoritmo.
+
+**Puerto `Motor`:** en C, struct de punteros a función en `c/include/gravitree/motor.h` (`nombre`, `iniciar`, `ordenar`, `construir_arbol`, `aceleraciones`, `kick(ps, dt_medio)`, `drift(ps, dt)`, `reunir`, `cerrar`); en Python, un `Protocol` en `python/gravitree/aplicacion/motor.py` con los mismos miembros. `ordenar` hace Morton + orden (en MPI, además redistribuye). `reunir` solo existe en MPI; en las demás versiones es `NULL`/`None`. Cada versión es un adaptador que implementa el `Motor`.
+
+**`Particulas` guarda el estado del orden** (`dominio.h`): `claves`, `perm` y `caja`. `ordenar` los calcula y `construir_arbol` los lee. `perm[k]` es siempre el índice en el archivo original.
+
+**`simulacion` es dueña del leapfrog:** orquesta *kick–drift–kick* llamando al puerto y mide cada llamada como una fase separada. Ninguna versión implementa su propio bucle de pasos.
+
+**Medición:**
+- La comunicación interna de una versión (en MPI, los `Alltoallv`) se registra con `medicion_sumar(fase, segundos)` de `aplicacion/medicion`, y `simulacion` la resta de la fase que la contiene. Así `comunicacion` refleja toda la comunicación de MPI.
+- La energía (cálculo y `reunir`) y el `--dump-acc` no se cronometran. Las mediciones de escalado se corren **sin `--energy`**.
+
+**Funciones del dominio para paralelizar** (siguen siendo puras y por rango):
+- Orden: `radix_histograma` y `radix_dispersar` (radix por pasadas de 8 bits). `qsort`/`ordenar_por_clave` **solo en la versión secuencial**.
+- Sumas prefijas: `scan_bloque` y `scan_desplazar` (por bloques).
+- MPI: `distancia_a_caja` y `celdas_para_caja(arbol, caja, theta)`, que devuelve las celdas aceptadas y las hojas que se envían a un proceso remoto. El envío de mensajes es de la versión, no del dominio.
+
+**Hojas:** a lo sumo una partícula por hoja, **excepto en la profundidad máxima (21)**, donde una hoja puede tener varias. `acc_particula` hace suma directa dentro de cada hoja que abre.
+
+**Celda propia:** `acc_particula` y `celdas_para_caja` **nunca aceptan una celda que contiene a la partícula `i`** (`inicio <= i < inicio + cuenta`; en `celdas_para_caja`, un cubo que se cruza con la caja remota). Con θ > 1/√3 la partícula se atraería a sí misma. La prueba con θ = 0,9 contra la suma directa lo verifica.
+
+## Contrato común
+
+Las 5 versiones aceptan los mismos parámetros (`--input --steps --dt --eps --theta -p --dump-acc --energy --timing --equipo`), leen el mismo formato (`x y z vx vy vz m`, `#` = comentario, `float64`) y escriben las mismas salidas (`--dump-acc` en el **orden original** del archivo, CSV de energía y de tiempos). Detalle en `docs/ALGORITMO.md`.
+
+## Cómo trabajar (vibe coding)
+
+1. **Especificación antes que código:** todo cambio respeta `docs/ALGORITMO.md`.
+2. **Una función por prompt:** una sola función o un módulo de menos de ~150 líneas. Nunca «hazme el proyecto». Se ejecuta y se prueba antes de seguir.
+3. **Pruebas primero:** escribir la prueba antes que la función. **La prueba nunca se ajusta para que pase un código malo.**
+4. **Leer cada diff** y explicar lo que no se entienda; si no se puede explicar, no se sube.
+5. **Revisión cruzada:** todo entra por pull request aprobado por la otra autora.
+6. **Registro:** cada prompt se anota en `docs/PROMPTS.md` (fecha, autora, prompt, correcciones a mano).
+7. **Nada de magia:** solo NumPy, Numba, mpi4py, OpenMP, pthreads y CUDA/Thrust. Rechazar cualquier otra librería.
+8. **Determinismo:** semilla fija, mismos valores por defecto en todas las versiones, sin aleatoriedad en el cálculo.
+9. **Estilo automático:** `ruff` y `black` (Python, línea 100), `clang-format` estilo LLVM (C y CUDA).
+
+## Convenciones
+
+- **Nombres en español** (funciones, variables, archivos, commits): `construir_arbol`, `acc_rango`, `desde`, `hasta`.
+- C: `gnu11`, sin recursión, sin variables globales, `malloc`/`free` con un destructor por estructura, sin advertencias con `-Wall -Wextra`.
+- Python: sin clases ni punteros en el dominio, solo arreglos de NumPy (se traduce a C y CUDA).
+- Ramas: `main` siempre funciona; una rama por tarea (`karen/dominio-c`, `camila/v3-openmp`).
+- Commits con prefijo y capa: `feat(dominio): ...`, `test(dominio): ...`, `feat(v4): ...`.
+
+## Comandos
+
+- `make test` — pruebas de C (`c/tests/*.c`) y de Python (`tests/python/`). Debe pasar antes de cada commit.
+- `make bench` — mediciones (pendiente).
+- `make web` — copia `resultados/*.csv` y `assets/marca/` a `web/`.
+- Compiladores: macOS `CC=clang`, `OMPCC=gcc-16`; Linux/WSL2 `gcc`.
