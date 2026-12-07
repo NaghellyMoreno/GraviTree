@@ -57,7 +57,7 @@ Es el centro del diseño. `simulacion` solo llama a estas funciones; cada versi�
 ```c
 typedef struct {
     const char *nombre;                                       /* "openmp", "pthreads"... */
-    void (*iniciar)(Parametros *par, int p);                  /* crea hilos, pools, etc. */
+    void (*iniciar)(const Parametros *par);                   /* crea hilos, pools, etc.; p sale de par->p */
     void (*ordenar)(Particulas *ps);                          /* claves Morton + orden; en MPI, además redistribuye */
     void (*construir_arbol)(const Particulas *ps, Arbol *a);  /* prefijas y niveles, sobre partículas ya ordenadas */
     void (*aceleraciones)(const Arbol *a, Particulas *ps);
@@ -75,7 +75,7 @@ class Motor(Protocol):
     nombre: str
     reunir: Callable[[Particulas], None] | None   # solo MPI; None en las demás
 
-    def iniciar(self, par: Parametros, p: int) -> None: ...
+    def iniciar(self, par: Parametros) -> None: ...
     def ordenar(self, ps: Particulas) -> None: ...
     def construir_arbol(self, ps: Particulas) -> Arbol: ...
     def aceleraciones(self, arbol: Arbol, ps: Particulas) -> None: ...
@@ -94,6 +94,72 @@ class Motor(Protocol):
 
 En Python, `Particulas` tiene los mismos campos (arreglos de NumPy `claves`, `perm` y la `caja`).
 
+**Índices y punteros.** Las funciones del dominio reciben las partículas como parámetro (`const Particulas *ps`); `Arbol` **no guarda punteros** a ellas. Por eso `celda_aceptable(a, ps, nodo, i, theta)` y `acc_particula(a, ps, i, theta, eps, acc, &interacciones)` reciben `ps`. `i`, `inicio` y `cuenta` son índices del arreglo **ordenado por Morton**, y `perm` los traduce al orden original del archivo.
+
+Las partículas se guardan como estructura de arreglos (un arreglo por componente), igual que las columnas de NumPy en Python y como las lee CUDA:
+
+```c
+#include <stdint.h>
+
+/* Cubo raíz del octree: esquina mínima y lado. */
+typedef struct {
+    double min_x, min_y, min_z;
+    double lado;
+} Caja;
+
+typedef struct {
+    int n;                     /* número de partículas (en MPI, las locales) */
+    double *x, *y, *z;         /* posición */
+    double *vx, *vy, *vz;      /* velocidad */
+    double *ax, *ay, *az;      /* aceleración */
+    double *m;                 /* masa */
+    uint64_t *claves;          /* Morton de 63 bits, ordenadas; las escribe ordenar */
+    int *perm;                 /* perm[k] = índice original de la posición k; la escribe ordenar */
+    Caja caja;                 /* cubo raíz de este paso; lo escribe ordenar */
+} Particulas;
+
+/* Se define en arbol.h; aquí solo se declara para poder usar punteros. */
+typedef struct Arbol Arbol;
+```
+
+`Parametros` (en `motor.h`) guarda los parámetros comunes del contrato, con los valores por defecto de `docs/ALGORITMO.md`, y las opciones propias de cada versión:
+
+```c
+#define PARAM_EXTRA_MAX 16
+
+/* Una opción propia de una versión: --clave valor o --clave=valor. */
+typedef struct {
+    const char *clave;     /* sin los guiones: "schedule", "chunk", "no-ordenar" */
+    const char *valor;     /* el texto tal cual; "1" si la opción no lleva valor */
+} ParamExtra;
+
+typedef struct {
+    const char *input;     /* --input, obligatorio */
+    int steps;             /* --steps, 100 */
+    double dt;             /* --dt, 0.001 */
+    double eps;            /* --eps, 0.01 */
+    double theta;          /* --theta, 0.5 */
+    int p;                 /* -p, 1 */
+    const char *dump_acc;  /* --dump-acc, NULL si no se pide */
+    const char *energy;    /* --energy, NULL si no se pide */
+    const char *timing;    /* --timing, NULL si no se pide */
+    const char *equipo;    /* --equipo, NULL si no se pide */
+    int n_extra;                        /* cuántas opciones extra hay */
+    ParamExtra extra[PARAM_EXTRA_MAX];  /* opciones propias de la versión */
+} Parametros;
+
+/* Valor de la opción extra `clave`, o `por_defecto` si no se pasó. */
+const char *param_extra(const Parametros *par, const char *clave, const char *por_defecto);
+```
+
+**`p` tiene una sola fuente.** `iniciar` recibe solo `par`, y el número de hilos o procesos es `par->p`. En MPI, el motor no usa `par->p`: toma el tamaño del comunicador (lo que dio `mpirun -n`).
+
+**Opciones propias de cada versión** (`--estrategia`, `--particion`, `--schedule`, `--chunk`…):
+- `cli.c` (adaptador) reconoce los parámetros comunes y guarda **toda otra opción** en `par->extra`, en el orden en que llegan. Con más de `PARAM_EXTRA_MAX` (16) opciones extra, termina con un error.
+- Las versiones leen sus opciones **solo con `param_extra`**: no recorren `par->extra` ni miran `argv`. Ejemplo en OpenMP: `const char *sch = param_extra(par, "schedule", "dynamic");`, con el valor por defecto de la tabla de `docs/ALGORITMO.md`. Si una clave se repite, gana la última. Convertir a número (`strtol`, `strtod`) le toca a la versión.
+- `clave` y `valor` apuntan a los textos de `argv`, que viven todo el programa; no se copian ni se liberan.
+- En Python, `Parametros.extra` es un `dict[str, str]` y `param_extra(par, clave, por_defecto)` hace lo mismo.
+
 **Por qué esta división.** `ordenar` va aparte de `construir_arbol` porque es la fase que más cambia entre versiones (`qsort` en la secuencial, radix por rangos en OpenMP y pthreads, `thrust::sort_by_key` en CUDA, redistribución entre procesos en MPI) y porque se mide por separado. `kick` y `drift` van aparte para que `simulacion`, y no cada versión, sea dueña del leapfrog.
 
 ## El paso de tiempo: `simulacion` orquesta el leapfrog
@@ -101,7 +167,7 @@ En Python, `Particulas` tiene los mismos campos (arreglos de NumPy `claves`, `pe
 `simulacion` es la única que conoce el orden *kick–drift–kick*. Cronometra cada llamada al `Motor` por separado y la anota en la fase del CSV de `--timing` (tabla en `docs/ALGORITMO.md`).
 
 ```
-iniciar(par, p)
+iniciar(par)
 ordenar → construir_arbol → aceleraciones          # aceleraciones del paso 0, antes del primer kick
 si --dump-acc: reunir (si existe) y guardar acc en el orden original   # sin cronometrar
 repetir --steps veces:
@@ -153,4 +219,4 @@ t0 = reloj(); Alltoallv(...); medicion_sumar(COMUNICACION, reloj() - t0)
 
 Las hojas de profundidad 21 pueden tener más de una partícula. Es la única excepción a «a lo sumo una partícula por hoja», y `acc_particula` hace suma directa dentro de ellas (ver `docs/ALGORITMO.md`, módulo `arbol`).
 
-**Una celda que contiene a `i` nunca se acepta.** El criterio vive en una sola función del dominio, `celda_aceptable(arbol, nodo, i, theta)`, que usa `acc_particula`. Devuelve falso si `inicio <= i < inicio + cuenta`, aunque `lado² < θ²·r²` se cumpla: con θ > 1/√3 ese criterio puede aceptar la celda propia y la partícula se atraería a sí misma. `celdas_para_caja` no usa esta regla, porque las partículas remotas nunca están en una celda local (ver `docs/ALGORITMO.md`, módulos `fuerzas` y `esencial`).
+**Una celda que contiene a `i` nunca se acepta.** El criterio vive en una sola función del dominio, `celda_aceptable(a, ps, nodo, i, theta)`, que usa `acc_particula`. Devuelve falso si `inicio <= i < inicio + cuenta`, aunque `lado² < θ²·r²` se cumpla: con θ > 1/√3 ese criterio puede aceptar la celda propia y la partícula se atraería a sí misma. `celdas_para_caja` no usa esta regla, porque las partículas remotas nunca están en una celda local (ver `docs/ALGORITMO.md`, módulos `fuerzas` y `esencial`).

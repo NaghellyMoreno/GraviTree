@@ -25,7 +25,20 @@ Si las 5 versiones leen y escriben lo mismo, un solo script verifica todas y uno
 | `--timing` | ninguno | CSV de tiempos por fase |
 | `--equipo` | ninguno | etiqueta del computador (`pc1-karen`, `pc2-camila`…) |
 
-Parámetros propios de cada versión: `--estrategia {compartida,local,mensajes}` (multiprocessing), `--particion {conteo,costo}` (MPI), `--schedule {static,dynamic}` (OpenMP), `--chunk` (pthreads), `--block` y `--ordenar/--no-ordenar` (CUDA).
+**Parámetros propios de cada versión**, con sus valores por defecto:
+
+| Opción | Versión | Valores | Por defecto |
+| --- | --- | --- | --- |
+| `--estrategia` | v1 multiprocessing | `compartida`, `local`, `mensajes` | `compartida` (provisional: se fija con las mediciones) |
+| `--particion` | v2 MPI | `conteo`, `costo` | `conteo` (pasa a `costo` cuando exista) |
+| `--schedule` | v3 OpenMP | `static`, `dynamic` | `dynamic` |
+| `--chunk` | v3 OpenMP y v4 pthreads | entero > 0 | `64` |
+| `--block` | v5 CUDA | hilos por bloque | `128` |
+| `--ordenar` / `--no-ordenar` | v5 CUDA | sin valor | ordena; `--no-ordenar` lo desactiva |
+
+- **Cómo se leen.** La línea de comandos guarda toda opción que no sea común como un par `clave=valor`: `--clave valor` o `--clave=valor`, con la clave sin guiones. Una opción sin valor, como `--no-ordenar`, se guarda con valor `"1"`. Caben como máximo 16; con más, el programa termina con un error.
+- Cada versión lee sus opciones solo con `param_extra(par, clave, por_defecto)`, que devuelve el texto del valor o `por_defecto` si la opción no se pasó (detalle en `docs/ARQUITECTURA.md`). Si una opción se repite, gana la última. El `por_defecto` que pasa cada versión es el de la tabla anterior.
+- **`-p`** es la única fuente del número de hilos o procesos. En MPI lo da el tamaño del comunicador (`mpirun -n`), no `-p`.
 
 **Salidas.**
 
@@ -71,8 +84,9 @@ La base se escribe **dos veces con los mismos nombres y la misma estructura**: e
 7. `arbol`: `construir_arbol(claves, prefijas, caja)` nivel por nivel. Cada nivel llama a `contar_hijos(nivel, desde, hasta)`, hace un *scan* (con `scan_bloque`/`scan_desplazar`) y llama a `escribir_hijos(nivel, desde, hasta)`. Resultado: arreglos planos `inicio`, `cuenta`, `masa`, `cm_x/y/z`, `lado`, `primer_hijo`, `siguiente`.
    - **Hojas.** Un nodo es hoja si `cuenta == 1` o si está en la **profundidad máxima, 21** (los 21 bits por eje de la clave). Como regla general cada hoja tiene a lo sumo una partícula, pero **una hoja de nivel 21 puede tener varias**: son partículas con la misma clave Morton (iguales o a menos de `lado_raiz / 2²¹` entre sí) y no se pueden separar más. Es **la única excepción** a «a lo sumo una partícula por hoja». Sin este límite, dos partículas en la misma posición harían que el árbol se dividiera sin fin.
    - Prueba asociada: dos partículas en la misma posición dan una hoja de nivel 21 con `cuenta == 2`, y la construcción termina.
-8. `fuerzas`: `acc_particula(arbol, i, theta, eps)` (recorrido sin recursión), `acc_rango(arbol, desde, hasta, …)` y `acc_directa(pos, m, desde, hasta, eps)` para O(N²). Cuenta las interacciones por partícula, que sirven como costo.
-   - `celda_aceptable(arbol, nodo, i, theta)`: el criterio de apertura en una sola función, que `acc_particula` llama en cada nodo. Devuelve verdadero si la celda se puede usar como una sola masa para la partícula `i`, y falso si hay que abrirla:
+8. `fuerzas`: `acc_particula(const Arbol *a, const Particulas *ps, int i, double theta, double eps, double acc[3], int *interacciones)` (recorrido sin recursión; escribe la aceleración de `i` en `acc` y el número de interacciones en `*interacciones`), `acc_rango(a, ps, desde, hasta, …)` y `acc_directa(pos, m, desde, hasta, eps)` para O(N²). Cuenta las interacciones por partícula, que sirven como costo.
+   - **Las funciones del dominio reciben las partículas como parámetro; el árbol no guarda punteros a ellas.** `i`, `inicio` y `cuenta` son índices del arreglo **ordenado por Morton**; `ps->perm` los traduce al orden original del archivo.
+   - `celda_aceptable(const Arbol *a, const Particulas *ps, int nodo, int i, double theta)`: el criterio de apertura en una sola función, que `acc_particula` llama en cada nodo. Devuelve verdadero si la celda se puede usar como una sola masa para la partícula `i`, y falso si hay que abrirla:
      1. Si la celda contiene a `i` (`inicio[nodo] <= i < inicio[nodo] + cuenta[nodo]`), devuelve **falso**, sin mirar θ.
      2. Si no, devuelve `lado² < θ²·r²`, con `r` la distancia de `i` al centro de masa de la celda.
    - **Por qué la regla 1.** Dentro de su propia celda, `i` puede estar hasta a `lado·√3` del centro de masa (la diagonal del cubo). Con θ > 1/√3 ≈ 0,577 el criterio `lado² < θ²·r²` puede aceptar esa celda, y entonces la masa de `i`, incluida en la celda, atraería a la propia `i`.

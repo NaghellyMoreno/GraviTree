@@ -53,23 +53,7 @@ GraviTree sigue una arquitectura limpia. La **regla de dependencias** dice que e
 
 ### El puerto `Motor`
 
-Cada versión entrega un motor; `simulacion` orquesta el leapfrog y mide cada fase sin saber qué versión está usando. En C (`c/include/gravitree/motor.h`):
-
-```c
-typedef struct {
-    const char *nombre;
-    void (*iniciar)(const Parametros *par, int p);
-    void (*ordenar)(Particulas *ps, Caja *caja);            /* Morton + orden; en MPI, además redistribuye */
-    void (*construir_arbol)(const Particulas *ps, const Caja *caja, Arbol *a);
-    void (*aceleraciones)(const Arbol *a, Particulas *ps);  /* en MPI, incluye el árbol esencial local */
-    void (*kick)(Particulas *ps, double dt_medio);
-    void (*drift)(Particulas *ps, double dt);
-    void (*reunir)(Particulas *ps);                          /* solo MPI; NULL en las demás */
-    void (*cerrar)(void);
-} Motor;
-```
-
-En Python el mismo contrato es un `Protocol` en `python/gravitree/aplicacion/motor.py`. Un paso de simulación es: medio *kick*, *drift*, `ordenar`, `construir_arbol`, `aceleraciones` y medio *kick*. Cada llamada se cronometra por separado, lo que da directamente el desglose por fase que pide el análisis de la GPU.
+Cada versión entrega un motor; `simulacion` orquesta el leapfrog y mide cada fase sin saber qué versión está usando. Las firmas del puerto (`c/include/gravitree/motor.h` en C y el `Protocol` de `python/gravitree/aplicacion/motor.py` en Python) están en [`ARQUITECTURA.md`](ARQUITECTURA.md#el-puerto-motor); este plan no las repite. Un paso de simulación es: medio *kick*, *drift*, `ordenar`, `construir_arbol`, `aceleraciones` y medio *kick*. Cada llamada se cronometra por separado, lo que da directamente el desglose por fase que pide el análisis de la GPU.
 
 Con este diseño, `v3_openmp.c` y `v4_pthreads.c` son adaptadores cortos que reparten los rangos del dominio sin copiar el algoritmo, y agregar una sexta versión no exige tocar el dominio.
 

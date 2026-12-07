@@ -23,6 +23,8 @@ Capas: dominio → aplicación → adaptadores → versiones → presentación.
 
 **Puerto `Motor`:** en C, struct de punteros a función en `c/include/gravitree/motor.h` (`nombre`, `iniciar`, `ordenar`, `construir_arbol`, `aceleraciones`, `kick(ps, dt_medio)`, `drift(ps, dt)`, `reunir`, `cerrar`); en Python, un `Protocol` en `python/gravitree/aplicacion/motor.py` con los mismos miembros. `ordenar` hace Morton + orden (en MPI, además redistribuye). `reunir` solo existe en MPI; en las demás versiones es `NULL`/`None`. Cada versión es un adaptador que implementa el `Motor`.
 
+**Parámetros:** `iniciar(const Parametros *par)` no recibe `p` aparte: `par->p` es la única fuente, y en MPI se usa el tamaño del comunicador. Las opciones propias de cada versión (`--schedule`, `--chunk`…) las guarda `cli.c` en `par->extra` (máximo 16 pares clave=valor), y las versiones las leen **solo** con `param_extra(par, clave, por_defecto)`.
+
 **`Particulas` guarda el estado del orden** (`dominio.h`): `claves`, `perm` y `caja`. `ordenar` los calcula y `construir_arbol` los lee. `perm[k]` es siempre el índice en el archivo original.
 
 **`simulacion` es dueña del leapfrog:** orquesta *kick–drift–kick* llamando al puerto y mide cada llamada como una fase separada. Ninguna versión implementa su propio bucle de pasos.
@@ -36,9 +38,11 @@ Capas: dominio → aplicación → adaptadores → versiones → presentación.
 - Sumas prefijas: `scan_bloque` y `scan_desplazar` (por bloques).
 - MPI: `distancia_a_caja` y `celdas_para_caja(arbol, caja, theta)`, que devuelve las celdas aceptadas y las hojas que se envían a un proceso remoto. El envío de mensajes es de la versión, no del dominio.
 
+**Índices y punteros:** las funciones del dominio reciben las partículas como parámetro (`const Particulas *ps`); el árbol **no guarda punteros** a ellas. `i`, `inicio` y `cuenta` son índices del arreglo **ordenado por Morton**; `perm` los traduce al orden original.
+
 **Hojas:** a lo sumo una partícula por hoja, **excepto en la profundidad máxima (21)**, donde una hoja puede tener varias. `acc_particula` hace suma directa dentro de cada hoja que abre.
 
-**Celda propia:** el criterio de apertura es la función del dominio `celda_aceptable(arbol, nodo, i, theta)`, que usa `acc_particula`. **Nunca acepta una celda que contiene a la partícula `i`** (`inicio <= i < inicio + cuenta`): con θ > 1/√3 la partícula se atraería a sí misma. La regla es solo de `acc_particula`; `celdas_para_caja` no la necesita. Pruebas: una celda armada que con θ = 0,9 cumpliría `lado² < θ²·r²` y en la que `celda_aceptable` debe devolver falso, y además la comparación de `acc_rango` contra `acc_directa` con θ = 0,9.
+**Celda propia:** el criterio de apertura es la función del dominio `celda_aceptable(a, ps, nodo, i, theta)`, que usa `acc_particula(a, ps, i, theta, eps, acc, &interacciones)`. **Nunca acepta una celda que contiene a la partícula `i`** (`inicio <= i < inicio + cuenta`): con θ > 1/√3 la partícula se atraería a sí misma. La regla es solo de `acc_particula`; `celdas_para_caja` no la necesita. Pruebas: una celda armada que con θ = 0,9 cumpliría `lado² < θ²·r²` y en la que `celda_aceptable` debe devolver falso, y además la comparación de `acc_rango` contra `acc_directa` con θ = 0,9.
 
 ## Contrato común
 
@@ -70,3 +74,4 @@ Las 5 versiones aceptan los mismos parámetros (`--input --steps --dt --eps --th
 - `make bench` — mediciones (pendiente).
 - `make web` — copia `resultados/*.csv` y `assets/marca/` a `web/`.
 - Compiladores: macOS `CC=clang`, `OMPCC=gcc-16`; Linux/WSL2 `gcc`.
+- **No se mezclan `.o` de compiladores distintos.** Cuando existan OpenMP y pthreads, cada objetivo del Makefile compila el dominio con su propio compilador (`OMPCC` para OpenMP) en su propia carpeta de `build/`.
