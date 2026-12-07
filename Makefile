@@ -24,12 +24,29 @@ LDLIBS += -lm
 BUILD := build
 PRUEBAS_C := $(wildcard c/tests/*.c)
 FUENTES_C := $(wildcard c/src/dominio/*.c c/src/aplicacion/*.c c/src/adaptadores/*.c)
+# Versiones que compilan con $(CC) sin banderas extra (OpenMP y pthreads llevan las suyas).
+VERSIONES_C := $(wildcard c/src/versiones/secuencial.c)
 
-.PHONY: test test-c test-python bench web clean
+.PHONY: test test-c compilar-c test-python bench web clean
 
 test: test-c test-python
 
-test-c:
+# Regla: no se mezclan .o de compiladores distintos. Cada compilador tiene
+# su carpeta: $(BUILD)/cc para $(CC). Cuando existan OpenMP y pthreads, su
+# objetivo compila el dominio otra vez con su propio compilador y banderas
+# (OpenMP: $(OMPCC) -fopenmp en $(BUILD)/omp; pthreads: $(CC) -pthread en
+# $(BUILD)/pthreads) y enlaza solo los .o de su carpeta.
+
+# Compila cada fuente de C por separado (solo .o): detecta errores en los
+# encabezados y en archivos que todavía no tienen pruebas.
+compilar-c:
+	@mkdir -p $(BUILD)/cc
+	@set -e; for f in $(FUENTES_C) $(VERSIONES_C); do \
+		echo "CC $$f"; \
+		$(CC) $(CPPFLAGS) $(CFLAGS) -c $$f -o $(BUILD)/cc/$$(basename $$f .c).o; \
+	done
+
+test-c: compilar-c
 ifeq ($(strip $(PRUEBAS_C)),)
 	@echo "test-c: sin pruebas de C todavía"
 else
