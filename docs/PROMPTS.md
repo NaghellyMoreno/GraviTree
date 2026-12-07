@@ -14,3 +14,4 @@ Evidencia honesta del uso de IA y guion para estudiar. Una fila por prompt (ver 
 | 2026-12-07 | Karen | Valores por defecto de versión, plan sin firmas, prueba e implementación de `param_extra` | Valores por defecto de las opciones de versión |
 | 2026-12-07 | Karen | Registrar los prompts de la sesión en este archivo | Ninguna |
 | 2026-12-07 | Karen | `tools/genera.py` con su prueba primero (`tests/python/test_genera.py`) y golden `ic_2000.txt` | Ninguna |
+| 2026-12-07 | Camila | v5 paso 1: notebook CUDA base (`cuda/GraviTree_CUDA.ipynb`): GPU, lectura del golden, suma directa O(N²), claves Morton y `cudaEvent` por fase; pruebas primero | Pendiente: anotar lo que se corrija al correrlo en Colab |
