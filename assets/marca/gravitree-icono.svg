@@ -1,0 +1,68 @@
+
+<svg xmlns="http://www.w3.org/2000/svg"
+     viewBox="0 0 160 160"
+     role="img"
+     aria-label="GraviTree">
+
+  <!-- Fondo blanco -->
+  <rect width="160" height="160" fill="#FFFFFF"/>
+
+  <!-- Estructura jerárquica quadtree -->
+  <g stroke="#09637E" stroke-width="1.8"
+     stroke-linejoin="round">
+
+    <rect x="24" y="18" width="112" height="112"
+          rx="3" fill="#EBF4F6"/>
+
+    <!-- Regiones de refinamiento -->
+    <path d="M80 18H136V74H80Z"
+          fill="#7AB2B2" fill-opacity=".24"/>
+    <path d="M108 18H136V46H108Z"
+          fill="#7AB2B2" fill-opacity=".35"/>
+
+    <!-- Tres niveles de subdivisión -->
+    <path d="M80 18V130 M24 74H136"
+          fill="none"/>
+    <path d="M108 18V74 M80 46H136"
+          fill="none" stroke="#088395"
+          stroke-width="1.5"/>
+    <path d="M122 18V46 M108 32H136"
+          fill="none" stroke="#088395"
+          stroke-width="1.1"/>
+  </g>
+
+  <!-- Órbitas gravitacionales -->
+  <g fill="none" stroke="#7AB2B2" stroke-width="1.4">
+    <ellipse cx="80" cy="74" rx="39" ry="16"
+             transform="rotate(-35 80 74)"/>
+    <ellipse cx="80" cy="74" rx="34" ry="13"
+             transform="rotate(46 80 74)"/>
+  </g>
+
+  <!-- Partículas -->
+  <g fill="#09637E">
+    <circle cx="43" cy="38" r="3"/>
+    <circle cx="94" cy="32" r="3.5"/>
+    <circle cx="129" cy="39" r="2"/>
+    <circle cx="47" cy="108" r="4"/>
+  </g>
+
+  <g fill="#088395">
+    <circle cx="65" cy="35" r="4"/>
+    <circle cx="115" cy="25" r="2.5"/>
+    <circle cx="91" cy="108" r="3"/>
+    <circle cx="112" cy="51.6" r="3.5"/>
+    <circle cx="103.6" cy="98.5" r="3.5"/>
+  </g>
+
+  <!-- Centro de masa -->
+  <circle cx="80" cy="74" r="8.5"
+          fill="#09637E"
+          stroke="#EBF4F6" stroke-width="2"/>
+
+  <!-- Tronco simbólico -->
+  <path d="M80 130V143 M65 143H95"
+        fill="none" stroke="#09637E"
+        stroke-width="2.8" stroke-linecap="round"/>
+
+</svg>
