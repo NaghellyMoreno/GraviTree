@@ -50,7 +50,8 @@ struct Arbol {
    * guardan aquí para reservarlos una sola vez y reutilizarlos en cada paso.
    */
   Prefijas pre;   /* sumas prefijas de masa y momentos */
-  int n_max;      /* partículas para las que hay espacio en cortes y n_hijos */
+  int n_max;      /* partículas para las que hay espacio en los arreglos de la
+                     frontera */
   int nivel;      /* nivel de los nodos de la frontera */
   int frontera;   /* primer nodo de la frontera (el nivel que se expande) */
   int n_frontera; /* nodos en la frontera; son [frontera, frontera+n_frontera)
@@ -58,7 +59,9 @@ struct Arbol {
   int hijos;      /* primer nodo del nivel siguiente (lo fija reservar) */
   int n_hijos_nivel; /* nodos del nivel siguiente (lo fija reservar) */
   int *cortes;  /* 9 por nodo de la frontera: inicio de cada octante y fin */
-  int *n_hijos; /* por nodo de la frontera: hijos; tras reservar, desplaz. */
+  int *n_hijos; /* por nodo de la frontera: cuántos hijos (contar) */
+  int *desplazamiento; /* por nodo de la frontera: primer hijo menos hijos
+                          (reservar; suma exclusiva de n_hijos) */
 };
 
 /* ---- arbol.c ---- */
@@ -90,6 +93,8 @@ void arbol_escribir_raiz(Arbol *a, const Particulas *ps);
  *    frontera, de 0 a a->n_frontera: el nodo es a->frontera + j. */
 void arbol_contar_hijos(Arbol *a, const Particulas *ps, int j0, int j1);
 /*    Secuencial: suma prefija de n_hijos y espacio para el nivel siguiente.
+ *    Puede hacer realloc de los arreglos de los nodos: las versiones
+ *    paralelas no deben guardar punteros a ellos de un nivel a otro.
  *    Devuelve cuántos nodos tiene el nivel siguiente (0 = terminar). */
 int arbol_reservar_nivel(Arbol *a);
 void arbol_escribir_hijos(Arbol *a, const Particulas *ps, int j0, int j1);

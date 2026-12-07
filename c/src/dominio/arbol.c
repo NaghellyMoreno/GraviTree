@@ -48,6 +48,7 @@ static void reservar_nodos(Arbol *a, int cap) {
 static void reservar_frontera(Arbol *a, int n_max) {
   a->cortes = crecer(a->cortes, (size_t)9 * n_max, sizeof(int));
   a->n_hijos = crecer(a->n_hijos, n_max, sizeof(int));
+  a->desplazamiento = crecer(a->desplazamiento, n_max, sizeof(int));
   a->n_max = n_max;
 }
 
@@ -56,8 +57,9 @@ Arbol *arbol_crear(int n_max) {
   if (a == NULL)
     abort();
   prefijas_crear(&a->pre, n_max);
-  /* Estimación inicial; si no alcanza, reservar_nivel la duplica una vez
-   * y desde ahí se reutiliza. */
+  /* Estimación inicial: alcanza para distribuciones sin repetidas (unos
+   * 1,5 nodos por partícula). Con cadenas hasta el nivel 21 puede haber
+   * varias duplicaciones en la primera construcción; después se reutiliza. */
   reservar_nodos(a, 2 * n_max + 1);
   reservar_frontera(a, n_max);
   return a;
@@ -77,12 +79,14 @@ void arbol_destruir(Arbol *a) {
   free(a->siguiente);
   free(a->cortes);
   free(a->n_hijos);
+  free(a->desplazamiento);
   prefijas_destruir(&a->pre);
   free(a);
 }
 
-/* Precondición de la construcción: claves no decrecientes. Va dentro de
- * assert, así que con NDEBUG no cuesta nada. */
+#ifndef NDEBUG
+/* Precondición de la construcción: claves no decrecientes. Solo la usa
+ * assert; con NDEBUG (binarios medidos) ni se compila. */
 static int claves_ordenadas(const Particulas *ps) {
   for (int i = 1; i < ps->n; i++) {
     if (ps->claves[i - 1] > ps->claves[i])
@@ -90,6 +94,7 @@ static int claves_ordenadas(const Particulas *ps) {
   }
   return 1;
 }
+#endif
 
 void arbol_preparar(Arbol *a, const Particulas *ps) {
   assert(ps->n >= 1);
@@ -199,32 +204,36 @@ void arbol_contar_hijos(Arbol *a, const Particulas *ps, int j0, int j1) {
 
 int arbol_reservar_nivel(Arbol *a) {
   /*
-   * Suma prefija exclusiva de n_hijos, en el mismo arreglo: pasa a ser el
-   * desplazamiento de los hijos de cada nodo dentro del nivel siguiente.
-   * Secuencial y con enteros basta: es una suma por nodo de la frontera,
-   * mucho menos que las 7 búsquedas de contar y la masa y el cm de escribir.
+   * Suma prefija exclusiva de n_hijos: desplazamiento de los hijos de cada
+   * nodo dentro del nivel siguiente. Secuencial y con enteros basta: es una
+   * suma por nodo de la frontera (unas 1,5N en todo el árbol), mucho menos
+   * que las búsquedas de contar y la masa y el cm de escribir. Es la parte
+   * serial de la construcción: v3 y v4 la miden aparte.
    */
   int total = 0;
   for (int j = 0; j < a->n_frontera; j++) {
-    int h = a->n_hijos[j];
-    a->n_hijos[j] = total;
-    total += h;
+    a->desplazamiento[j] = total;
+    total += a->n_hijos[j];
   }
-  if (a->n_nodos + total > a->capacidad) {
+  int necesarios = a->n_nodos + total;
+  if (necesarios > a->capacidad) {
+    /* Al doble, o más si un nivel solo no cabe en el doble: así hay pocas
+     * reservas aunque el árbol sea mucho más grande que la estimación. */
     int cap = 2 * a->capacidad;
-    reservar_nodos(a, cap > a->n_nodos + total ? cap : a->n_nodos + total);
+    reservar_nodos(a, cap > necesarios ? cap : necesarios);
   }
+  assert(necesarios <= a->capacidad); /* O(1): escribir_hijos no se sale */
   a->hijos = a->n_nodos;
   a->n_hijos_nivel = total;
-  a->n_nodos += total;
+  a->n_nodos = necesarios;
   return total;
 }
 
 void arbol_escribir_hijos(Arbol *a, const Particulas *ps, int j0, int j1) {
   for (int j = j0; j < j1; j++) {
     int nodo = a->frontera + j;
-    int desde = a->n_hijos[j];
-    int hasta = j + 1 < a->n_frontera ? a->n_hijos[j + 1] : a->n_hijos_nivel;
+    int desde = a->desplazamiento[j];
+    int hasta = desde + a->n_hijos[j];
     if (hasta == desde) {
       a->primer_hijo[nodo] = -1; /* hoja: sus cortes no se calcularon */
       continue;
