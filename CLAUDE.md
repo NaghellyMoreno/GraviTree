@@ -31,7 +31,7 @@ Capas: dominio → aplicación → adaptadores → versiones → presentación.
 
 **Medición:**
 - La comunicación interna de una versión (en MPI, los `Alltoallv`; en CUDA, la subida de las partículas a la GPU) se registra con `medicion_sumar(fase, segundos)` de `aplicacion/medicion`, y `simulacion` la resta de la fase que la contiene. Así `comunicacion` refleja toda la comunicación de MPI y todo el PCIe de CUDA.
-- En CUDA, cada función del `Motor` espera a la GPU (`cudaDeviceSynchronize`) antes de volver: los lanzamientos son asíncronos y `simulacion` mide con el reloj de la CPU.
+- En CUDA, cada función del `Motor` espera a la GPU antes de volver: los lanzamientos son asíncronos y `simulacion` mide con el reloj de la CPU. Espera con dos marcas `cudaEvent` alrededor de su trabajo, que además dan el tiempo de la fase en la GPU; con `--timing`, el `Motor` los escribe en stderr al cerrar, para compararlos con el CSV.
 - La energía (cálculo y `reunir`) y el `--dump-acc` no se cronometran. Las mediciones de escalado se corren **sin `--energy`**.
 
 **Funciones del dominio para paralelizar** (siguen siendo puras y por rango):
