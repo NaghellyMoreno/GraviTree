@@ -25,12 +25,19 @@
 #      mediana con el límite de su θ.
 #   2. Paso de tiempo: dt ≤ ¼·√(ε³/(G·M)), con G = 1 y M la masa total del archivo.
 #   3. Energía, max |E_t − E_0|/|E_0| < 1e-3:
-#      a. uniforme con θ = 0,5 y los valores por defecto (dt = 0,001, 100 pasos);
+#      a. uniforme (golden) con 0 < θ ≤ 0,7 y los valores por defecto (dt = 0,001,
+#         100 pasos);
 #      b. θ = 0 en cada distribución, con dt según la regla y el mismo tiempo total
 #         (0,1): pasos = ⌈0,1/dt_máx⌉ y dt = 0,1/pasos (400 pasos de 2,5e-4);
-#      c. θ > 0 fuera de 3a: la energía es informativa y la versión paralela se compara
-#         con la referencia: θ = 0 bit a bit; θ > 0, max|a − b| / max|b| por columna de
-#         las aceleraciones, y max|E_t − E_ref,t| / |E_ref,0|, ≤ TOL_SUMAS = 1e-12.
+#      c. θ > 0 en cúmulos y concentrado: la energía es informativa.
+#   Comparación con la referencia (si la versión no es la referencia), sobre las
+#   aceleraciones del paso 0 y la energía de cada paso:
+#      - θ = 0, o p = 1: bit a bit;
+#      - θ > 0 y p > 1: p99 de |a_i − ref_i| / |ref_i| por partícula < 1e-10. El
+#        máximo, cuántas partículas pasan de 1e-10 y la diferencia de energía,
+#        max |E_t − E_ref,t| / |E_ref,0|, son informativos: una diferencia de 1e-13 en
+#        un centro de masa puede cambiar la decisión de una celda justo en el borde de
+#        lado² < θ²·r², y esa partícula difiere en el orden del error de Barnes-Hut.
 #
 # Columnas del CSV: version,distribucion,theta,p,variante,dt,pasos,criterio,valor,
 # limite,resultado. Código de salida: 0 si ninguna fila falla, 1 si alguna falla.
@@ -68,7 +75,7 @@ THETAS="0 0.3 0.5 0.7"
 PASOS_DEF=100
 DT_DEF=0.001
 T_TOTAL=0.1
-TOL_SUMAS=1e-12
+DIF_P99=1e-10
 UMBRAL_ENERGIA=1e-03
 
 TMP=$(mktemp -d)
@@ -105,18 +112,23 @@ fila() {
 # 1 (verdadero) si $1 cumple el límite: $1 < $2, o $1 ≤ $2 si $3 es "<=".
 cumple() { awk -v x="$1" -v l="$2" -v o="${3:-<}" 'BEGIN { exit !(o == "<" ? x < l : x <= l) }'; }
 
-# Comparación con la referencia (3c): imprime "valor_acc valor_energia".
+# Comparación con la referencia. Imprime "p99 máximo n_mayor dif_energia": diferencia
+# relativa por partícula de las aceleraciones (p99 y máximo), cuántas pasan de $DIF_P99
+# y max |E_t − E_ref,t| / |E_ref,0|. Cada valor es exactamente 0 si es bit a bit igual.
 comparar() {
-  python - "$1" "$2" "$3" "$4" <<'EOF'
+  python - "$1" "$2" "$3" "$4" "$DIF_P99" <<'EOF'
 import sys
 import numpy as np
-acc, ref, en, en_ref = sys.argv[1:]
+sys.path.insert(0, "tools")
+from verifica import errores_relativos
+acc, ref, en, en_ref, umbral = sys.argv[1:]
 a, b = np.fromfile(acc).reshape(-1, 3), np.fromfile(ref).reshape(-1, 3)
-dif = max(np.max(np.abs(a[:, c] - b[:, c])) / max(np.max(np.abs(b[:, c])), 1e-300) for c in range(3))
+dif = errores_relativos(a, b)  # |a_i − ref_i| / |ref_i|, 0 si son iguales
 ea = np.loadtxt(en, delimiter=",", skiprows=1, ndmin=2)[:, 3]
 eb = np.loadtxt(en_ref, delimiter=",", skiprows=1, ndmin=2)[:, 3]
 dif_e = np.max(np.abs(ea - eb)) / abs(eb[0]) if ea.shape == eb.shape else float("inf")
-print(f"{0.0 if np.array_equal(a, b) else dif:.3e} {0.0 if np.array_equal(ea, eb) else dif_e:.3e}")
+print(f"{np.percentile(dif, 99):.3e} {np.max(dif):.3e} {np.sum(dif > float(umbral))} "
+      f"{0.0 if np.array_equal(ea, eb) else dif_e:.3e}")
 EOF
 }
 
@@ -128,7 +140,7 @@ for d in uniforme cumulos concentrado; do
       dt=$dt_regla pasos=$pasos_regla tipo_energia=criterio
     else
       dt=$DT_DEF pasos=$PASOS_DEF tipo_energia=informativo
-      [ "$d" = uniforme ] && [ "$th" = 0.5 ] && tipo_energia=criterio
+      [ "$d" = uniforme ] && cumple "$th" 0.7 "<=" && tipo_energia=criterio
     fi
     comunes=(--input "$ic" --steps "$pasos" --dt "$dt" --eps "$EPS" --theta "$th")
     if [ $COMPARAR = 1 ]; then
@@ -153,7 +165,7 @@ for d in uniforme cumulos concentrado; do
             if ($5 == "—") print $4, "", "informativo";
             else print $4, $6, ($7 == "PASA" ? "pasa" : "falla") }')
         fila "$criterio" "$valor" "$limite" "$resultado"
-        # 3a/3b criterio, 3c informativa.
+        # 3a y 3b, criterio; 3c, informativa.
         deriva=$(python -c "import sys; sys.path.insert(0, 'tools'); import verifica as v; \
 print(f'{v.deriva_energia(v.leer_total(\"$TMP/e.csv\")):.3e}')")
         if [ $tipo_energia = criterio ]; then
@@ -162,15 +174,23 @@ print(f'{v.deriva_energia(v.leer_total(\"$TMP/e.csv\")):.3e}')")
         else
           fila energia "$deriva" "" informativo
         fi
-        # 3c. Igual que la referencia: θ = 0 bit a bit, θ > 0 dentro de TOL_SUMAS.
+        # Comparación con la referencia.
         if [ $COMPARAR = 1 ]; then
-          read -r dif_acc dif_e < <(comparar "$TMP/acc.bin" "$TMP/ref.bin" "$TMP/e.csv" "$TMP/ref.csv")
-          lim=$([ "$th" = 0 ] && echo 0 || echo $TOL_SUMAS)
-          for par in "igual_referencia_acc $dif_acc" "igual_referencia_energia $dif_e"; do
-            set -- $par
-            if cumple "$2" "$lim" "<="; then r=pasa; else r=falla; fi
-            fila "$1" "$2" "$lim" $r
-          done
+          read -r p99 maximo n_mayor dif_e < <(comparar "$TMP/acc.bin" "$TMP/ref.bin" \
+            "$TMP/e.csv" "$TMP/ref.csv")
+          if [ "$th" = 0 ] || [ "$p" = 1 ]; then
+            # Bit a bit: el máximo y la diferencia de energía tienen que ser 0.
+            if cumple "$maximo" 0 "<="; then r=pasa; else r=falla; fi
+            fila igual_referencia_acc "$maximo" 0 $r
+            if cumple "$dif_e" 0 "<="; then r=pasa; else r=falla; fi
+            fila igual_referencia_energia "$dif_e" 0 $r
+          else
+            if cumple "$p99" $DIF_P99; then r=pasa; else r=falla; fi
+            fila igual_referencia_acc_p99 "$p99" $DIF_P99 $r
+            fila igual_referencia_acc_maximo "$maximo" "" informativo
+            fila igual_referencia_acc_n_mayor "$n_mayor" "" informativo
+            fila igual_referencia_energia "$dif_e" "" informativo
+          fi
         fi
       done
     done
