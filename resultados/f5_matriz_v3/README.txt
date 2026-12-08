@@ -89,3 +89,46 @@ Tiempo total 0,1 (pasos = 0,1/dt), p = 12. Deriva máxima |E_t − E_0|/|E_0|:
 
 Baja ~4 veces cada vez que dt se reduce a la mitad: leapfrog de orden 2. El
 integrador está bien; dt = 0,001 es grande para las distribuciones densas.
+
+Pruebas de mutación de tools/matriz_verificacion.sh (2026-12-08)
+================================================================
+Objetivo: comprobar que la matriz falla cuando debe. Cada mutación se hizo en un
+clon temporal de la rama fix/criterios-verificacion (ec29da4, rebasada sobre
+main a1ed83c), compilando ahí `make secuencial pthreads`; nada de esto se subió.
+Comando en cada clon (las 3 distribuciones, θ ∈ {0; 0,3; 0,5; 0,7}, p ∈ {1, 4}):
+
+  tools/matriz_verificacion.sh mut_X BINARIO -p "1 4"
+
+a. v4 se salta el último trozo de la cola (c/src/versiones/cola.c, cola_tomar
+   devuelve 0 si hasta == n). Con N = 2000 y chunk 64 son las 16 últimas
+   partículas en orden Morton, que quedan con aceleración 0.
+   Código de salida 1: 39 pasan, 36 fallan, 39 informativas.
+   Fallan: aceleraciones_maximo con θ = 0 (p = 1 y 4, error 1,0 frente a la suma
+   directa) en las 3 distribuciones; igual_referencia_acc (1,0) e
+   igual_referencia_energia (de 3,9e-11 a 5,1e-5) en todas las corridas con
+   θ = 0 o p = 1.
+   NO falla con θ > 0 y p = 4: la mediana frente a la suma directa no cambia y
+   el p99 de la comparación con la secuencial sigue en ~3e-13, porque 16
+   partículas son el 0,8 % (< 1 %). Solo lo muestran las filas informativas:
+   igual_referencia_acc_maximo = 1,0 e igual_referencia_acc_n_mayor = 16.
+
+b. v4 sin la barrera tras el scan del radix (c/src/versiones/v4_pthreads.c,
+   pth_tarea_radix). Con p > 1 los hilos dispersan con histogramas sin terminar
+   y el programa termina con violación de segmento (código 139).
+   Código de salida 1: 42 pasan, 12 fallan, 6 informativas.
+   Fallan: la fila `ejecucion` de las 12 corridas con p = 4 (3 distribuciones ×
+   4 θ). Con p = 1 todo pasa, como se espera (con un hilo la barrera no hace
+   falta). La fila `ejecucion` queda con el valor vacío: la violación de
+   segmento no escribe nada en stderr.
+
+c. Binario falso: un script que corre la v4 de verdad y luego escribe NaN en la
+   componente x de las partículas 0 a 9 del --dump-acc.
+   Código de salida 1: 27 pasan, 48 fallan, 39 informativas.
+   Fallan las 24 corridas: aceleraciones_maximo (θ = 0) y aceleraciones_mediana
+   (θ > 0) de verifica.py, con valor nan; igual_referencia_acc (θ = 0 o p = 1)
+   e igual_referencia_acc_p99 (θ > 0 y p = 4), con valor nan. Ninguna fila con
+   nan da «pasa». verifica.py la marca FALLA en Python (nan < límite es falso).
+   En el script, cumple() recibe el texto "nan" y gawk, que no lo reconoce como
+   número, lo compara como texto ("nan" < "1e-10" es falso): da falla, pero
+   no porque el script trate NaN a propósito. "-inf" sí pasaría, pero ningún
+   valor que llega a cumple() puede ser negativo.
