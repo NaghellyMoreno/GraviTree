@@ -29,7 +29,7 @@ gravitree/
 ├── assets/marca/                    logo y paleta (única fuente)
 ├── docs/                            ALGORITMO.md  ARQUITECTURA.md  PROMPTS.md  informe/
 ├── python/gravitree/
-│   ├── dominio/                     particulas.py  morton.py  arbol.py  fuerzas.py  energia.py  integrador.py
+│   ├── dominio/                     particulas.py  caja.py  morton.py  orden.py  scan.py  prefijas.py  arbol.py  fuerzas.py  energia.py  integrador.py
 │   ├── aplicacion/                  simulacion.py  verificacion.py  medicion.py  motor.py (puerto)
 │   ├── adaptadores/                 io_texto.py  tiempos_csv.py  cli.py
 │   └── versiones/                   secuencial.py  v1_multiprocessing/  v2_mpi/
@@ -92,7 +92,7 @@ class Motor(Protocol):
 | `perm` | `ordenar` | `construir_arbol`, salidas | `perm[k]` = índice en el archivo original de la partícula que está en la posición `k`. `ordenar` la compone con la del paso anterior, así que siempre apunta al orden del archivo; `--dump-acc` la usa para deshacer el orden |
 | `caja` | `ordenar` | `construir_arbol` | Cubo raíz de este paso (`caja_raiz`), con el que se calcularon las claves |
 
-En Python, `Particulas` tiene los mismos campos (arreglos de NumPy `claves`, `perm` y la `caja`).
+En Python, `Particulas` tiene los mismos campos (arreglos de NumPy `claves`, `perm` y la `caja`, que es la tupla `(min_x, min_y, min_z, lado)`).
 
 **Índices y punteros.** Las funciones del dominio reciben las partículas como parámetro (`const Particulas *ps`); `Arbol` **no guarda punteros** a ellas. Por eso `celda_aceptable(a, ps, nodo, i, theta)` y `acc_particula(a, ps, i, theta, eps, acc, &interacciones)` reciben `ps`. `i`, `inicio` y `cuenta` son índices del arreglo **ordenado por Morton**, y `perm` los traduce al orden original del archivo.
 

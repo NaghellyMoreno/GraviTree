@@ -107,9 +107,28 @@ La base se escribe **dos veces con los mismos nombres y la misma estructura**: e
    - **Lectura.** Se ignoran las líneas cuyo primer carácter no blanco es `#` y las vacías o solo con espacios; los campos se separan con espacios o tabuladores. Una línea con otro número de campos que 7, o con un campo que no es un número finito (`7x`, `nan`, `inf`), da `IO_ERR_FORMATO`. Un archivo sin partículas da `IO_ERR_VACIO`. Hay dos pasadas: la primera valida y cuenta sin reservar, la segunda reserva con `particulas_reservar` (dominio) y guarda; si algo falla, no queda nada reservado y `ps` queda en cero. Deja `perm[k] = k`, porque `ordenar` compone sobre esa permutación, y `ax, ay, az` en 0.
    - **`ArchivoCsv`** guarda el archivo abierto (y la ruta, para los mensajes): no hay variables globales. Un texto con coma, comillas o espacios en `version`, `equipo` o `fase` da `IO_ERR_ARGUMENTO` y la fila no se escribe.
    - **Pruebas** (`c/tests/test_io.c`): el golden (N, Σm, primera y última fila, `perm` identidad); comentarios, tabuladores y CRLF; errores con su número de línea; ida y vuelta bit a bit con `%.17g`; `guardar_acc` con una `perm` no trivial y tamaño N·3·8; cabeceras, filas y columnas de los CSV; sin fugas con `particulas_reservar` y `particulas_destruir`.
+   **En Python (módulos 2 a 6),** un archivo por cada `.c`: `python/gravitree/dominio/{caja,morton,orden,scan,prefijas}.py`. Sin clases: `pos` es una matriz N×3 de `float64` (la que da `genera.py`), la caja es la tupla `(min_x, min_y, min_z, lado)`, en el orden del struct `Caja`, las claves son `uint64` y `perm` es `int64`. Las funciones con rango **escriben en un arreglo que pasa quien llama**, como en C, para que los trozos de una versión paralela caigan en el mismo arreglo. Los bucles van con `@njit(cache=True)` de Numba: con `cache=True` los procesos de multiprocessing, que en macOS arrancan con *spawn*, leen lo compilado en vez de compilar otra vez.
 2. `caja`: `caja_raiz(pos)`, con el mínimo y el máximo, devuelve un cubo que contiene a todas.
+
+   | Función | C (`dominio.h`) | Python (`caja.py`) |
+   | --- | --- | --- |
+   | Cubo raíz | `Caja caja_raiz(const Particulas *ps)` | `caja_raiz(pos) -> (min_x, min_y, min_z, lado)` |
 3. `morton`: `expandir_bits(v)` y `claves_morton(pos, caja, desde, hasta)`, con 21 bits por eje en una clave de 63 bits.
+
+   | Función | C (`dominio.h`) | Python (`morton.py`) |
+   | --- | --- | --- |
+   | Separar bits | `uint64_t expandir_bits(uint32_t v)` | `expandir_bits(v) -> np.uint64` |
+   | Claves por rango | `void claves_morton(const Particulas *ps, Caja caja, int desde, int hasta, uint64_t *claves)` | `claves_morton(pos, caja, desde, hasta, claves)` |
+
+   - **Numba y `uint64`.** Una operación entre `uint64` y un entero con signo da `float64` en Numba y pierde bits. Por eso `morton.py` convierte todo lo que toca la clave, también los desplazamientos, a `np.uint64`.
+   - **Contra C.** `tests/python/test_morton.py` y `test_orden.py` comparan la caja, las 2000 claves y toda `perm` del golden con `build/imprimir_claves --todas` (la herramienta de `make claves`, que sin `--todas` imprime solo 10 filas). Si el binario no existe se compila con `make build/imprimir_claves`; sin `make` ni compilador la prueba se salta con el motivo.
 4. `orden`: devuelve la permutación `perm` que ordena las claves, y `permutar(arreglos, perm)`. Se guarda `perm` para deshacer el orden.
+
+   | Función | C (`dominio.h`) | Python (`orden.py`) |
+   | --- | --- | --- |
+   | Ordenar | `void ordenar_por_clave(const uint64_t *claves, int n, int *perm)` | `ordenar_por_clave(claves) -> perm` (`np.argsort(kind="stable")`) |
+   | Permutar | `void permutar(const double *origen, const int *perm, int desde, int hasta, double *destino)` | `permutar(origen, perm, desde, hasta, destino)`; `origen` puede ser de N o N×3 (copia la fila) |
+   | Radix | `radix_histograma`, `radix_dispersar` | sin traducción: solo los usan OpenMP y pthreads |
    - `ordenar_por_clave(claves)`: con `qsort` (en Python, `argsort`). **Solo la usa la versión secuencial.**
      - Reserva memoria (`malloc` de los pares clave–índice) en cada llamada, así que la secuencial hace un `malloc` por paso al ordenar. Se acepta porque solo la usa la secuencial; las versiones paralelas ordenan con el radix por rangos, sobre buffers que reservan ellas.
    - Radix sort por rango, para las versiones paralelas: 8 pasadas de 8 bits sobre la clave de 63 bits, del dígito menos significativo al más significativo. Cada pasada tiene dos funciones:
@@ -119,10 +138,22 @@ La base se escribe **dos veces con los mismos nombres y la misma estructura**: e
 5. `scan`: sumas prefijas por bloques, que usan `prefijas` y el radix sort. Las cuentas de hijos del `arbol` no lo usan: su *scan* es entero y secuencial (módulo 7).
    - `scan_bloque(entrada, salida, desde, hasta)`: suma prefija **inclusiva** local del bloque `[desde, hasta)`. Devuelve el total del bloque.
    - `scan_desplazar(salida, desde, hasta, base)`: le suma `base` a cada elemento del bloque.
+   - En Python (`scan.py`) las firmas son las mismas, `scan_bloque(entrada, salida, desde, hasta) -> total` y `scan_desplazar(salida, desde, hasta, base)`. Es un bucle de Numba que suma de izquierda a derecha, en el mismo orden que C, así que da lo mismo bit a bit (`np.sum` no, porque suma por pares).
    - Uso: (1) `scan_bloque` en paralelo, un bloque por hilo; (2) suma prefija exclusiva en secuencia de los p totales, que da la `base` de cada bloque; (3) `scan_desplazar` en paralelo. La versión secuencial llama a `scan_bloque(entrada, salida, 0, N)` una vez.
 6. `prefijas`: sumas prefijas **exclusivas** en orden Morton, de longitud N+1 y con P[0] = 0, de `m`, `m·(x − cx)`, `m·(y − cy)` y `m·(z − cz)`. `(cx, cy, cz)` es el centro de la caja raíz: así los términos son pequeños y la resta de dos prefijas cancela menos.
    - Fases: `prefijas_preparar` (secuencial), y luego `prefijas_terminos`, `prefijas_scan_bloque` y `prefijas_desplazar` por bloques, que usan `scan_bloque` y `scan_desplazar`. La versión secuencial llama a `prefijas_calcular`.
    - `prefijas_rango(pre, i0, i1, &masa, cm)` da la masa y el centro de masa de `[i0, i1)` en O(1).
+   - **En Python** (`prefijas.py`) no hay struct `Prefijas`: `pre` es una matriz `(4, N+1)` con las filas `m`, `mx`, `my` y `mz`, y `centro` es la tupla `(cx, cy, cz)`. La memoria la reserva quien llama, con `prefijas_crear`; como no hay `realloc` en el lugar, si N crece se crea otra matriz.
+
+     | Función | C (`dominio.h`) | Python |
+     | --- | --- | --- |
+     | Reservar | `void prefijas_crear(Prefijas *pre, int n_max)` | `prefijas_crear(n_max) -> pre` |
+     | Preparar | `void prefijas_preparar(Prefijas *pre, const Particulas *ps)` | `prefijas_preparar(pre, caja) -> centro` |
+     | Términos | `void prefijas_terminos(Prefijas *pre, const Particulas *ps, int desde, int hasta)` | `prefijas_terminos(pre, centro, pos, m, desde, hasta)` |
+     | Scan del bloque | `void prefijas_scan_bloque(Prefijas *pre, int desde, int hasta, double total[4])` | `prefijas_scan_bloque(pre, desde, hasta) -> total` (4) |
+     | Desplazar | `void prefijas_desplazar(Prefijas *pre, int desde, int hasta, const double base[4])` | `prefijas_desplazar(pre, desde, hasta, base)` |
+     | Secuencial | `void prefijas_calcular(Prefijas *pre, const Particulas *ps)` | `prefijas_calcular(pos, m, caja) -> (pre, centro)` |
+     | Consulta | `void prefijas_rango(const Prefijas *pre, int i0, int i1, double *masa, double cm[3])` | `prefijas_rango(pre, centro, i0, i1) -> (masa, (cx, cy, cz))` |
 7. `arbol`: `arbol_construir(a, ps)` construye el árbol nivel por nivel y lee `claves` y `caja` de `ps`. Resultado: arreglos planos `inicio`, `cuenta`, `masa`, `cm_x/y/z`, `lado`, `primer_hijo`, `siguiente`.
    - **Precondición.** `ps` ya está ordenado por `claves`, calculadas con `ps->caja`, y N >= 1. Se revisa con `assert` en O(N); los binarios que se miden se compilan con `-DNDEBUG`, y las pruebas sin él.
    - **Celdas como tramos.** Una celda de nivel L (0 = raíz, 21 = máximo) es un tramo maximal `[inicio, inicio+cuenta)` de claves con el mismo prefijo `clave >> 3(21−L)`. Sus hijos son subtramos contiguos; el octante de un hijo es `(clave >> 3(20−L)) & 7`. Solo se crean los hijos no vacíos, de 1 a 8. `lado = lado_raiz / 2^L` es exacto.
