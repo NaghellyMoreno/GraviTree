@@ -129,22 +129,34 @@ static void fijar_schedule(const Parametros *par) {
   omp_set_schedule(sched, (int)chunk);
 }
 
-static void v3_iniciar(const Parametros *par) {
-  /* Opción sin valor: cli la guarda como "1"; si no se pasó, NULL. */
-  const char *medir = param_extra(par, "medir-reserva", NULL);
-  if (medir != NULL && strcmp(medir, "1") != 0) {
-    fprintf(stderr, "openmp: --medir-reserva no lleva valor: \"%s\"\n", medir);
+/*
+ * --medir-reserva (docs/ALGORITMO.md) es una opción sin valor: cli la guarda
+ * como "1" y, si no se pasó, param_extra da NULL. Cualquier otro valor
+ * ("0", "no"…) es inválido y termina como un --schedule desconocido, para
+ * que --medir-reserva 0 no mida en silencio.
+ */
+static int leer_medir_reserva(const Parametros *par) {
+  const char *valor = param_extra(par, "medir-reserva", NULL);
+  if (valor == NULL) {
+    return 0;
+  }
+  if (strcmp(valor, "1") != 0) {
+    fprintf(stderr, "openmp: --medir-reserva no lleva valor: \"%s\"\n", valor);
     exit(SALIDA_PARAMETROS);
   }
+  return 1;
+}
+
+static void v3_iniciar(const Parametros *par) {
   estado.theta = par->theta;
   estado.eps = par->eps;
   estado.hilos = par->p;
   omp_set_dynamic(0); /* exactamente p hilos: OpenMP no los puede reducir */
   omp_set_num_threads(par->p);
   fijar_schedule(par);
+  estado.medir_reserva = leer_medir_reserva(par);
   estado.hist = reservar((size_t)par->p * RADIX_DIGITOS * sizeof(int));
   estado.totales = reservar((size_t)par->p * 4 * sizeof(double));
-  estado.medir_reserva = medir != NULL;
   estado.t_reserva = 0.0;
   estado.t_construccion = 0.0;
 }
