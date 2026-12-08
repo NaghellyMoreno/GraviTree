@@ -19,6 +19,13 @@ Regla para v1 (SharedMemory): los arreglos se reescriben siempre en su lugar
 (ps.pos[:] = ...) y nunca se reemplazan por otros. Así pueden ser vistas de NumPy sobre
 bloques de SharedMemory, y cada proceso arma su propia Particulas sobre esas vistas. La
 caja es una tupla de 4 reales y sí se reemplaza: viaja aparte, no en memoria compartida.
+
+Regla para v2 (MPI): el número de partículas de cada proceso cambia de un paso a otro, así
+que los campos de ps son vistas [:n] de buffers con capacidad que guarda el motor, y el
+motor las reasigna (ps.pos = buffer[:n]) en ordenar, en reunir y al volver a su tramo
+después de reunir. La memoria no se reemplaza: solo la vista. ps.n sigue siendo
+m.shape[0]. Nadie guarda una referencia a un campo de ps entre dos llamadas al Motor
+(simulacion no lo hace).
 """
 
 from dataclasses import dataclass

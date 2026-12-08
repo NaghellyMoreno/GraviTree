@@ -22,7 +22,7 @@ from gravitree.aplicacion.medicion import (
     medicion_reloj,
 )
 from gravitree.aplicacion.particulas import Particulas
-from gravitree.dominio.arbol import arbol_crear
+from gravitree.dominio.arbol import arbol_construir, arbol_crear
 from gravitree.dominio.energia import (
     ENERGIA_N_DIRECTA,
     cinetica,
@@ -102,7 +102,7 @@ def _escribir_energia(motor, par, ps, arbol, sal, paso):
 
     Se llama después del segundo kick: ahí posiciones y velocidades corresponden al mismo
     instante. El árbol es el del paso, construido con las posiciones de ahora (el kick no
-    las mueve).
+    las mueve), salvo si hay reunir.
     """
     if sal is None or sal.escribir_energia is None:
         return 0
@@ -113,6 +113,11 @@ def _escribir_energia(motor, par, ps, arbol, sal, paso):
     if n <= ENERGIA_N_DIRECTA:
         w = potencial_directa(ps.pos, ps.m, 0, n, par.eps)
     else:
+        if motor.reunir is not None:
+            # reunir cambió ps, así que el árbol del paso ya no lo describe (en MPI es el
+            # árbol local de un proceso): se construye uno nuevo de las reunidas, con las
+            # claves y la caja que dejó reunir. Tampoco se cronometra.
+            arbol = arbol_construir(arbol_crear(n), ps.pos, ps.m, ps.claves, ps.caja)
         w = potencial_bh(arbol, ps.pos, ps.m, 0, n, par.theta, par.eps)
     return sal.escribir_energia(paso, k, w)
 

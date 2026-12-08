@@ -186,7 +186,7 @@ Cada fase termina con un criterio de salida verificable y una etiqueta en git. L
 
 ### Fase 4 · Memoria distribuida y GPU (v2, v5)
 
-- **v2 MPI:** caja global con `Allreduce`; partición por tramos de la curva Morton (por conteo y ponderada por costo); árbol local; árbol esencial local con `celdas_para_caja` y `Alltoallv`; recolección con `Gatherv`; registro de bytes recibidos por proceso frente al tamaño del árbol completo, como evidencia de que el árbol no se replica.
+- **v2 MPI:** caja global con `Allreduce`; partición por tramos de la curva Morton (por conteo y ponderada por costo); árbol local; árbol esencial local con `celdas_para_caja` y el `Alltoallv` de la LET en `construir_arbol`; recolección con `Gatherv`; registro de bytes recibidos por proceso frente al tamaño del árbol completo, como evidencia de que el árbol no se replica; lanzamiento siempre con `mpirun … python -m mpi4py -m gravitree.versiones.v2_mpi`, para que un error en un proceso termine a todos en vez de colgarlos (detalle en `ALGORITMO.md`, «Plan de paralelización de v2»).
 - **v5 CUDA:** kernels de caja, Morton, construcción por niveles, fuerzas e integración; `thrust::sort_by_key`; recorrido sin recursión; `cudaEvent` por fase; `compute-sanitizer` (memcheck y racecheck); notebook de Colab ejecutado con sus salidas.
 
 **Criterio de salida:** v2 pasa `verifica.py` con `mpirun -n 1, 2, 4`; v5 pasa con la tolerancia de `float` y sin errores de `compute-sanitizer`.
@@ -324,7 +324,14 @@ Medido con N = 2 000 (`resultados/verificacion_openmp.csv` y `verificacion_pthre
 
   Con posiciones en `float` (error de ~6·10⁻⁸) y vecinos a distancia ε = 0,01, `dx` ya tiene un error relativo de ~6·10⁻⁶; y el error de una suma en `float` crece con N. En la T4 el `double` va 32 veces más lento que el `float`: el costo de la precisión mixta frente a todo en `float` se mide en la fase 6.
 
-**v1:** su matriz (`resultados/verificacion_multiprocessing.csv`, p ∈ {1, 2, 4, 6} y las tres estrategias, con la secuencial de Python como referencia) da 423 filas que pasan, 0 que fallan y 315 informativas, con diferencia 0 frente a la secuencial en todas (detalle en `ALGORITMO.md`, «Plan de paralelización de v1»). La de v2 será su verificación cuando exista.
+**v1:** su matriz (`resultados/verificacion_multiprocessing.csv`, p ∈ {1, 2, 4, 6} y las tres estrategias, con la secuencial de Python como referencia) da 423 filas que pasan, 0 que fallan y 315 informativas, con diferencia 0 frente a la secuencial en todas (detalle en `ALGORITMO.md`, «Plan de paralelización de v1»).
+
+**v2:** su matriz (`resultados/verificacion_mpi.csv`, `tools/matriz_verificacion.sh mpi build/py/gravitree_mpi -r build/py/gravitree_secuencial -p "1 2 4" -c esencial`, con la secuencial de Python como referencia) da **114 filas que pasan, 0 que fallan y 42 informativas** (≈ 9 min en el Mac):
+
+- **Pasan:** los criterios 1 y 3 de las 36 corridas (9 de máximo con θ = 0, 27 de mediana con θ > 0 y 18 de energía); con p = 1, las 24 comparaciones bit a bit con la referencia (aceleraciones y energía, diferencia 0); con p > 1 y θ > 0, las 18 de mediana y las 18 de p99 de `-c esencial` (≤ 1,1× la referencia). Con p > 1 y θ = 0, el criterio es el máximo de verifica: a lo sumo 1,2·10⁻¹⁴.
+- **Informativas:** las 18 de energía con θ > 0 en cúmulos y concentrado (3c) y las 24 de diferencia de energía con la referencia con p > 1.
+- **Resultado:** con θ > 0, la mediana y el p99 de v2 son los de la referencia en sus 3 cifras, en las tres distribuciones y con p ∈ {2, 4} (la razón con la referencia es 1,0000 ± 10⁻⁴, por el redondeo del límite). La diferencia de energía con la referencia es 0 con θ = 0, ≤ 4·10⁻¹⁴ con θ > 0, salvo cúmulos con θ = 0,5 (2,5·10⁻⁹) y concentrado con θ = 0,7 (2,9·10⁻⁷). En el paso 0 ninguna partícula difiere más de 10⁻¹⁰ de la referencia (máximo 4,7·10⁻¹³), y la diferencia de energía aparece de golpe en un solo paso (el 44 y el 31), primero en la cinética: es la celda en el borde de la explicación del p99, durante los 100 pasos (detalle en `ALGORITMO.md`, «Lo medido»).
+- **La matriz detecta un error de v2:** con un motor mutado (en un clon, no se subió) que ignora la LET del proceso 0, la matriz termina con código 1 (detalle en `ALGORITMO.md`, «Plan de paralelización de v2»).
 
 **v5:** su matriz (`resultados/verificacion_cuda.csv`, en la T4 de Colab: `tools/matriz_verificacion.sh cuda gravitree_cuda -p 1 -f -v "" -v "--no-ordenar"`, con la secuencial de C como referencia) da 60 filas que pasan, 0 que fallan y 84 informativas. `--no-ordenar` da los mismos valores que sin la opción en todas las filas. Frente a la secuencial, ninguna partícula pasa de 10⁻⁵ y el p99 queda al menos 64 veces por debajo del límite; las interacciones de cada partícula son iguales a las de C en las tres distribuciones con los cuatro θ (pruebas de v5, con el mismo árbol). Valores sin opciones:
 

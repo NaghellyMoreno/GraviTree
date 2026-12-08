@@ -15,6 +15,9 @@ OMPCC ?= gcc
 endif
 
 PYTHON ?= python
+# Opciones de mpirun para v2 (build/py/gravitree_mpi y las pruebas). Open MPI necesita
+# --oversubscribe para lanzar más procesos que núcleos; con MPICH: make py MPIRUN_OPCIONES=
+MPIRUN_OPCIONES ?= --oversubscribe
 CFLAGS ?= -std=gnu11 -O2 -Wall -Wextra
 # Lo que se mide va sin assert; las pruebas los conservan.
 MEDIR := -DNDEBUG
@@ -182,16 +185,37 @@ $(BUILD)/cc/contar_arbol: c/herramientas/contar_arbol.c $(FUENTES_C) $(ENCABEZAD
 
 # Envoltorios de una línea para las versiones de Python, para las herramientas que
 # piden un ejecutable (tools/matriz_verificacion.sh): build/py/gravitree_secuencial y
-# build/py/gravitree_multiprocessing. Corren python -m con python/ en PYTHONPATH, desde
-# cualquier carpeta, con el python del entorno activo.
+# build/py/gravitree_multiprocessing (y gravitree_mpi, abajo). Corren python -m con
+# python/ en PYTHONPATH, desde cualquier carpeta, con el python del entorno activo.
 PY_VERSIONES := secuencial:secuencial multiprocessing:v1_multiprocessing
-py:
+py: $(BUILD)/py/gravitree_mpi
 	@mkdir -p $(BUILD)/py
 	@for par in $(PY_VERSIONES); do \
 		bin=$(BUILD)/py/gravitree_$${par%%:*}; \
 		printf '#!/bin/sh\nraiz=$$(cd "$$(dirname "$$0")/../.." && pwd)\nPYTHONPATH="$$raiz/python" exec $(PYTHON) -m gravitree.versiones.%s "$$@"\n' $${par#*:} > $$bin; \
 		chmod +x $$bin; echo "py: $$bin"; \
 	done
+
+# v2 MPI: build/py/gravitree_mpi lee -p o -p= (1 por defecto; si no es un entero positivo,
+# lanza 1 proceso y cli_leer da el error), calienta la caché de Numba con un solo proceso
+# y lanza mpirun con el runner de mpi4py. MPIRUN_OPCIONES del entorno, si está definida
+# (aunque sea vacía), gana sobre la del Makefile.
+$(BUILD)/py/gravitree_mpi: Makefile
+	@mkdir -p $(BUILD)/py
+	@printf '%s\n' '#!/bin/sh' \
+		'raiz=$$(cd "$$(dirname "$$0")/../.." && pwd)' \
+		'p=1' 'previo=' \
+		'for a in "$$@"; do' \
+		'  if [ "$$previo" = "-p" ]; then p=$$a; fi' \
+		'  case $$a in -p=*) p=$${a#-p=} ;; esac' \
+		'  previo=$$a' \
+		'done' \
+		'case $$p in ""|*[!0-9]*|0*) p=1 ;; esac' \
+		'export PYTHONPATH="$$raiz/python"' \
+		'$(PYTHON) -m gravitree.versiones.v2_mpi.calentar || exit 1' \
+		'exec mpirun $${MPIRUN_OPCIONES-$(MPIRUN_OPCIONES)} -n "$$p" $(PYTHON) -m mpi4py -m gravitree.versiones.v2_mpi "$$@"' \
+		> $@
+	@chmod +x $@; echo "py: $@"
 
 bench:
 	@echo "bench: pendiente (se define cuando existan las versiones)"

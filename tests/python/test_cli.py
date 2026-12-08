@@ -1,14 +1,19 @@
-"""Pruebas de adaptadores/cli.py: S6 de c/tests/test_cli.c (la línea de comandos).
+"""Pruebas de adaptadores/cli.py: S6 de c/tests/test_cli.c (la línea de comandos) y S9.
 
 Cada caso arma un argv a mano, como sys.argv (argv[0] es el programa). cli_leer
 devuelve Parametros, o None si el argv no sirve (con el motivo en stderr). S7, el
-ejecutable de punta a punta, está en test_secuencial.py.
+ejecutable de punta a punta, está en test_secuencial.py. S9 prueba escribe de
+main_gravitree, que en v2 es False en todos los procesos menos el 0.
 """
 
 import pytest
+from conftest import GOLDEN
 
-from gravitree.adaptadores.cli import cli_leer
+import gravitree.adaptadores.cli as cli
+from gravitree.adaptadores.cli import MAIN_OK, cli_leer, main_gravitree
+from gravitree.adaptadores.io_texto import leer_particulas
 from gravitree.aplicacion.parametros import PARAM_EXTRA_MAX, param_extra
+from gravitree.versiones.secuencial import MotorSecuencial
 
 
 def test_s6_por_defecto():
@@ -98,3 +103,55 @@ def test_s6_limite_de_extras():
 def test_s6_errores(argv, capsys):
     assert cli_leer(["gravitree"] + argv) is None
     assert capsys.readouterr().err.startswith("gravitree: ")
+
+
+# ---- S9: main_gravitree con escribe=False ----
+
+
+def correr_s9(tmp_path, monkeypatch, **escribe):
+    """main_gravitree con el golden, 2 pasos y las tres salidas pedidas en tmp_path.
+
+    Envuelve simulacion_ejecutar para quedarse con el puerto Salidas que recibe.
+    Devuelve (código, salidas, rutas pedidas).
+    """
+    recibidas = []
+    original = cli.simulacion_ejecutar
+
+    def ejecutar(motor, par, ps, sal):
+        recibidas.append(sal)
+        return original(motor, par, ps, sal)
+
+    monkeypatch.setattr(cli, "simulacion_ejecutar", ejecutar)
+    rutas = [tmp_path / "acc.bin", tmp_path / "e.csv", tmp_path / "t.csv"]
+    argv = ["gravitree", "--input", str(GOLDEN), "--steps", "2"]
+    argv += ["--dump-acc", str(rutas[0]), "--energy", str(rutas[1]), "--timing", str(rutas[2])]
+    r = main_gravitree(MotorSecuencial(), argv, **escribe)
+    assert len(recibidas) == 1
+    return r, recibidas[0], rutas
+
+
+def test_s9_escribe_false_no_crea_archivos(tmp_path, monkeypatch):
+    r, sal, _ = correr_s9(tmp_path, monkeypatch, escribe=False)
+    assert r == MAIN_OK, "el mismo código que con escribe=True"
+    assert list(tmp_path.iterdir()) == [], "no se crea ningún archivo"
+    # Las salidas pedidas quedan conectadas: simulacion hace el reunir en los mismos
+    # momentos que el proceso que escribe.
+    assert sal.guardar_acc is not None
+    assert sal.escribir_energia is not None
+    assert sal.escribir_tiempo is not None
+    ps = leer_particulas(str(GOLDEN))
+    assert sal.guardar_acc(ps) == 0
+    assert sal.escribir_energia(0, 1.0, -2.0) == 0
+    assert sal.escribir_tiempo(0, "orden", 0.5) == 0
+    assert list(tmp_path.iterdir()) == [], "llamarlas tampoco escribe"
+
+
+@pytest.mark.parametrize("escribe", [{}, {"escribe": True}])
+def test_s9_escribe_true_como_hoy(tmp_path, monkeypatch, escribe):
+    r, sal, rutas = correr_s9(tmp_path, monkeypatch, **escribe)
+    assert r == MAIN_OK
+    assert rutas[0].stat().st_size == 2000 * 3 * 8
+    assert rutas[1].read_text().splitlines()[0] == "paso,cinetica,potencial,total"
+    assert len(rutas[1].read_text().splitlines()) == 1 + 3  # pasos 0, 1 y 2
+    assert len(rutas[2].read_text().splitlines()) == 1 + 3 * 5
+    assert sal.guardar_acc is not None and sal.escribir_energia is not None
