@@ -55,6 +55,9 @@ En Plummer se descarta el 1 % exterior de la masa. El archivo golden es `tests/g
 **Salidas.**
 
 - `--dump-acc`: binario de N×3 `float64` con las aceleraciones **en el orden original del archivo**, no en el orden Morton. Este detalle evita el error más común al verificar.
+  - **Formato exacto.** Fila por fila: `ax, ay, az` de la fila 0 del archivo, después los de la fila 1, y así hasta la N − 1. Orden de bytes nativo (little-endian en x86-64 y en Apple Silicon), **sin cabecera**. El archivo mide exactamente N·3·8 bytes. Se lee con `np.fromfile(ruta, dtype=np.float64).reshape(-1, 3)`.
+  - La fila `perm[k]` recibe `(ax[k], ay[k], az[k])`.
+- Los CSV se escriben sin comillas ni espacios, con los reales en `%.17g` (vuelven al mismo `double` al leerlos). En `--timing`, si no se pasa `--equipo`, ese campo queda vacío (`secuencial,,2000,…`). En `--energy`, `total` es siempre `cinetica + potencial`.
 - `--energy`: CSV `paso,cinetica,potencial,total`.
 - `--timing`: CSV `version,equipo,N,p,theta,paso,fase,segundos`, con las fases `orden` (Morton y ordenamiento), `construccion`, `recorrido`, `integracion` y `comunicacion` (vacía cuando no aplica).
 
@@ -79,7 +82,19 @@ La base se escribe **dos veces con los mismos nombres y la misma estructura**: e
 
 **Módulos, en el orden en que se construyen y prueban:**
 
-1. `io`: `leer_particulas(ruta)` y `guardar_acc(ruta, acc, perm)`, que devuelve las aceleraciones al orden original.
+1. `io` (adaptador, no dominio): `leer_particulas(ruta)` y `guardar_acc(ruta, acc, perm)`, que devuelve las aceleraciones al orden original. En C, `acc` y `perm` van dentro de `Particulas`; los CSV de `--timing` y `--energy` viven en `tiempos_csv.c` y se declaran en `io.h`.
+
+   | Función | C (`c/include/gravitree/io.h`) | Python |
+   | --- | --- | --- |
+   | Lectura | `int leer_particulas(const char *ruta, Particulas *ps)` | `leer_particulas(ruta) -> Particulas` |
+   | Volcado de `--dump-acc` | `int guardar_acc(const char *ruta, const Particulas *ps)` | `guardar_acc(ruta, acc, perm)` |
+   | CSV de tiempos | `int tiempos_abrir(ArchivoCsv *csv, const char *ruta)`, `int tiempos_escribir(ArchivoCsv *csv, const char *version, const char *equipo, int n, int p, double theta, int paso, const char *fase, double segundos)`, `int tiempos_cerrar(ArchivoCsv *csv)` | por definir (`tiempos_csv.py`) |
+   | CSV de energía | `int energia_abrir(ArchivoCsv *csv, const char *ruta)`, `int energia_escribir(ArchivoCsv *csv, int paso, double cinetica, double potencial)`, `int energia_cerrar(ArchivoCsv *csv)` | por definir (`tiempos_csv.py`) |
+
+   - **Errores.** Las funciones de C devuelven `IO_OK` (0) o un código negativo: `IO_ERR_ABRIR`, `IO_ERR_FORMATO`, `IO_ERR_VACIO`, `IO_ERR_ESCRIBIR` o `IO_ERR_ARGUMENTO`. Ante un error imprimen en stderr la ruta y la causa; un error de formato sale como `ruta:línea: …`, con la línea física contada desde 1.
+   - **Lectura.** Se ignoran las líneas cuyo primer carácter no blanco es `#` y las vacías o solo con espacios; los campos se separan con espacios o tabuladores. Una línea con otro número de campos que 7, o con un campo que no es un número finito (`7x`, `nan`, `inf`), da `IO_ERR_FORMATO`. Un archivo sin partículas da `IO_ERR_VACIO`. Hay dos pasadas: la primera valida y cuenta sin reservar, la segunda reserva con `particulas_reservar` (dominio) y guarda; si algo falla, no queda nada reservado y `ps` queda en cero. Deja `perm[k] = k`, porque `ordenar` compone sobre esa permutación, y `ax, ay, az` en 0.
+   - **`ArchivoCsv`** guarda el archivo abierto (y la ruta, para los mensajes): no hay variables globales. Un texto con coma, comillas o espacios en `version`, `equipo` o `fase` da `IO_ERR_ARGUMENTO` y la fila no se escribe.
+   - **Pruebas** (`c/tests/test_io.c`): el golden (N, Σm, primera y última fila, `perm` identidad); comentarios, tabuladores y CRLF; errores con su número de línea; ida y vuelta bit a bit con `%.17g`; `guardar_acc` con una `perm` no trivial y tamaño N·3·8; cabeceras, filas y columnas de los CSV; sin fugas con `particulas_reservar` y `particulas_destruir`.
 2. `caja`: `caja_raiz(pos)`, con el mínimo y el máximo, devuelve un cubo que contiene a todas.
 3. `morton`: `expandir_bits(v)` y `claves_morton(pos, caja, desde, hasta)`, con 21 bits por eje en una clave de 63 bits.
 4. `orden`: devuelve la permutación `perm` que ordena las claves, y `permutar(arreglos, perm)`. Se guarda `perm` para deshacer el orden.
