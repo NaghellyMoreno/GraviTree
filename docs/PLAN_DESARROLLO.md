@@ -186,7 +186,7 @@ Cada fase termina con un criterio de salida verificable y una etiqueta en git. L
 
 ### Fase 4 · Memoria distribuida y GPU (v2, v5)
 
-- **v2 MPI:** caja global con `Allreduce`; partición por tramos de la curva Morton (por conteo y ponderada por costo); árbol local; árbol esencial local con `celdas_para_caja` y `Alltoallv`; recolección con `Gatherv`; registro de bytes recibidos por proceso frente al tamaño del árbol completo, como evidencia de que el árbol no se replica.
+- **v2 MPI:** caja global con `Allreduce`; partición por tramos de la curva Morton (por conteo y ponderada por costo); árbol local; árbol esencial local con `celdas_para_caja` y el `Alltoallv` de la LET en `construir_arbol`; recolección con `Gatherv`; registro de bytes recibidos por proceso frente al tamaño del árbol completo, como evidencia de que el árbol no se replica; lanzamiento siempre con `mpirun … python -m mpi4py -m gravitree.versiones.v2_mpi`, para que un error en un proceso termine a todos en vez de colgarlos (detalle en `ALGORITMO.md`, «Plan de paralelización de v2»).
 - **v5 CUDA:** kernels de caja, Morton, construcción por niveles, fuerzas e integración; `thrust::sort_by_key`; recorrido sin recursión; `cudaEvent` por fase; `compute-sanitizer` (memcheck y racecheck); notebook de Colab ejecutado con sus salidas.
 
 **Criterio de salida:** v2 pasa `verifica.py` con `mpirun -n 1, 2, 4`; v5 pasa con la tolerancia de `float` y sin errores de `compute-sanitizer`.
