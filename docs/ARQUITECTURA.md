@@ -34,12 +34,12 @@ gravitree/
 │   ├── adaptadores/                 io_texto.py  tiempos_csv.py  cli.py
 │   └── versiones/                   secuencial.py  v1_multiprocessing/  v2_mpi/
 ├── c/
-│   ├── include/gravitree/           dominio.h (también prefijas, scan, esencial, energia e integrador)  arbol.h  motor.h (puerto)  io.h
+│   ├── include/gravitree/           dominio.h (también prefijas, scan, esencial, energia e integrador)  arbol.h  motor.h (puerto)  medicion.h  versiones.h (los Motor de cada versión)  io.h
 │   ├── src/dominio/                 caja.c  morton.c  orden.c  scan.c  prefijas.c  arbol.c  fuerzas.c  esencial.c  energia.c  integrador.c
 │   ├── src/aplicacion/              parametros.c  simulacion.c  medicion.c
 │   ├── src/adaptadores/             io.c  tiempos_csv.c  cli.c
 │   ├── src/versiones/               secuencial.c  v3_openmp.c  v4_pthreads.c  barrera.c
-│   └── tests/                       test_dominio.c  test_parametros.c  test_prefijas.c  test_arbol.c  test_fuerzas.c  test_esencial.c  test_integrador.c  test_energia.c  test_versiones.c (pendiente)  apoyo/ (generadores y estadística, comunes a las pruebas)
+│   └── tests/                       test_dominio.c  test_parametros.c  test_prefijas.c  test_arbol.c  test_fuerzas.c  test_esencial.c  test_integrador.c  test_energia.c  test_io.c  test_medicion.c  test_versiones.c  apoyo/ (generadores y estadística, comunes a las pruebas)
 ├── cuda/                            v5: gravitree.cu + GraviTree_CUDA.ipynb (Colab)
 ├── tools/                           genera.py  verifica.py  graficas.py
 ├── tests/                           golden/  python/ (pytest por capa)
@@ -191,7 +191,7 @@ cerrar()
 **Comunicación interna: `medicion_sumar`.** `aplicacion/medicion` ofrece `medicion_sumar(fase, segundos)`. Una versión la llama cuando se comunica dentro de una llamada al `Motor`; en MPI, por ejemplo, los `Alltoallv` de la redistribución en `ordenar` y del árbol esencial en `aceleraciones`:
 
 ```
-t0 = reloj(); Alltoallv(...); medicion_sumar(COMUNICACION, reloj() - t0)
+t0 = medicion_reloj(); Alltoallv(...); medicion_sumar(FASE_COMUNICACION, medicion_reloj() - t0)
 ```
 
 `simulacion` lee cuánto se sumó a `comunicacion` durante cada llamada y **lo resta** del tiempo de la fase que la contiene. Ejemplo: si `aceleraciones` tardó 2,0 s y 0,3 s fueron `Alltoallv`, se anotan 1,7 s en `recorrido` y 0,3 s en `comunicacion`. Así `comunicacion` refleja **toda** la comunicación de MPI (la interna y la de `reunir`) y ningún tiempo se cuenta dos veces. Las versiones sin comunicación nunca llaman a `medicion_sumar`, y su `comunicacion` queda en 0.

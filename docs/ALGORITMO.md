@@ -99,6 +99,7 @@ La base se escribe **dos veces con los mismos nombres y la misma estructura**: e
 3. `morton`: `expandir_bits(v)` y `claves_morton(pos, caja, desde, hasta)`, con 21 bits por eje en una clave de 63 bits.
 4. `orden`: devuelve la permutación `perm` que ordena las claves, y `permutar(arreglos, perm)`. Se guarda `perm` para deshacer el orden.
    - `ordenar_por_clave(claves)`: con `qsort` (en Python, `argsort`). **Solo la usa la versión secuencial.**
+     - Reserva memoria (`malloc` de los pares clave–índice) en cada llamada, así que la secuencial hace un `malloc` por paso al ordenar. Se acepta porque solo la usa la secuencial; las versiones paralelas ordenan con el radix por rangos, sobre buffers que reservan ellas.
    - Radix sort por rango, para las versiones paralelas: 8 pasadas de 8 bits sobre la clave de 63 bits, del dígito menos significativo al más significativo. Cada pasada tiene dos funciones:
      - `radix_histograma(claves, desplazamiento, desde, hasta, hist)`: cuenta en `hist[256]` cuántas claves del trozo `[desde, hasta)` tienen cada valor del dígito `(clave >> desplazamiento) & 0xFF`. Un histograma por trozo.
      - `radix_dispersar(claves, perm, desplazamiento, desde, hasta, inicio_dig, claves_dest, perm_dest)`: copia cada elemento del trozo a su posición final según `inicio_dig[256]`, la primera posición libre de cada dígito para ese trozo. Recorre el trozo en orden, así que la pasada es estable.
