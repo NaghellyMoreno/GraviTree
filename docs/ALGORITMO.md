@@ -43,6 +43,7 @@ En Plummer se descarta el 1 % exterior de la masa. El archivo golden es `tests/g
 | --- | --- | --- | --- |
 | `--estrategia` | v1 multiprocessing | `compartida`, `local`, `mensajes` | `compartida` (elegida con las mediciones de «Plan de paralelización de v1») |
 | `--particion` | v2 MPI | `conteo`, `costo` | `conteo` (pasa a `costo` cuando exista) |
+| `--medir-bytes` | v2 MPI | solo sin valor; otro valor (`0`, `no`…) es inválido | no mide |
 | `--schedule` | v3 OpenMP | `static`, `dynamic` | `dynamic` |
 | `--chunk` | v3 OpenMP y v4 pthreads | entero > 0 | `64` |
 | `--medir-reserva` | v3 OpenMP y v4 pthreads | solo sin valor; otro valor (`0`, `no`…) es inválido | no mide |
@@ -52,7 +53,8 @@ En Plummer se descarta el 1 % exterior de la masa. El archivo golden es `tests/g
 - **Cómo se leen.** La línea de comandos guarda toda opción que no sea común como un par `clave=valor`: `--clave valor` o `--clave=valor`, con la clave sin guiones. Una opción sin valor, como `--no-ordenar`, se guarda con valor `"1"`. Caben como máximo 16; con más, el programa termina con un error.
 - Cada versión lee sus opciones solo con `param_extra(par, clave, por_defecto)`, que devuelve el texto del valor o `por_defecto` si la opción no se pasó (detalle en `docs/ARQUITECTURA.md`). Si una opción se repite, gana la última. El `por_defecto` que pasa cada versión es el de la tabla anterior.
 - **`--medir-reserva`** mide la fracción serial de la construcción (`arbol_reservar_nivel`, ver `arbol`). Solo acepta la forma sin valor, que `cli` guarda como `"1"`: con cualquier otro valor (`--medir-reserva 0`) el programa termina con código 2, igual que con un `--schedule` inválido. Con la opción, la versión acumula en su estado privado, con `medicion_reloj` antes y después, el tiempo de `arbol_reservar_nivel` y el de todo `construir_arbol`. Al cerrar imprime una línea en stderr: `reserva_nivel,<segundos>,construccion,<segundos>,fraccion,<reserva/construccion>`, con lo acumulado en todos los pasos (también el paso 0). No es una fase del contrato: el CSV de tiempos sigue con sus 5 fases y `medicion_sumar` sigue siendo solo para la comunicación interna. Sin la opción no se lee el reloj, así que las corridas normales no pagan nada.
-- **`-p`** es la única fuente del número de hilos o procesos. En MPI lo da el tamaño del comunicador (`mpirun -n`), no `-p`.
+- **`--medir-bytes`** (v2) es la evidencia de que v2 no replica el árbol. Solo acepta la forma sin valor, como `--medir-reserva`; con otro valor, código 2. Con la opción, cada proceso acumula en su estado privado los bytes que recibe y, al cerrar, imprime su propia línea en stderr, con `flush` y sin comunicarse: `<proceso>,medir_bytes,n_local,<n>,bytes_let,<b>,bytes_arboles_remotos,<B>,razon,<b/B>,bytes_migracion,<m>`, con lo acumulado en todos los pasos (también el paso 0). Detalle en «Plan de paralelización de v2». Tampoco es una fase del contrato, y sin la opción no se cuenta nada.
+- **`-p`** es la única fuente del número de hilos o procesos. En MPI lo da el tamaño del comunicador (`mpirun -n`): `-p` tiene que coincidir con él, y si no coincide el programa termina con código 2 (el CSV de tiempos escribe `par.p`, así que una `p` distinta lo dejaría mal).
 
 **Salidas.**
 
@@ -86,12 +88,12 @@ python tools/verifica.py --input IC --acc ACC.bin --eps 0.01 --theta 0.5 [--ener
 | Llamada al `Motor` | Fase en el CSV |
 | --- | --- |
 | `ordenar` (Morton + orden; en MPI, además redistribución) | `orden` |
-| `construir_arbol` | `construccion` |
+| `construir_arbol` (en MPI, además el intercambio del árbol esencial y el árbol combinado) | `construccion` |
 | `aceleraciones` | `recorrido` |
 | `kick` y `drift` (se suman) | `integracion` |
 | `reunir` (solo MPI) y toda comunicación interna registrada con `medicion_sumar` | `comunicacion` |
 
-- **Comunicación interna.** Si una versión se comunica dentro de una llamada (en MPI, los `Alltoallv` de `ordenar` y de `aceleraciones`), registra ese tiempo con `medicion_sumar(fase, segundos)`. `simulacion` lo resta de la fase que lo contiene. Así `comunicacion` es toda la comunicación de MPI, y `orden`, `construccion` y `recorrido` son solo cálculo.
+- **Comunicación interna.** Si una versión se comunica dentro de una llamada (en MPI, los `Alltoallv` de `ordenar` y de `construir_arbol`), registra ese tiempo con `medicion_sumar(fase, segundos)`. `simulacion` lo resta de la fase que lo contiene. Así `comunicacion` es toda la comunicación de MPI, y `orden`, `construccion` y `recorrido` son solo cálculo.
 - **La energía no se cronometra.** El cálculo de la energía de `--energy` y el `reunir` que necesita no entran en ninguna fase, y tampoco el `--dump-acc` del paso 0. Las mediciones de escalado se corren **sin `--energy`**.
 
 ## El algoritmo base
@@ -114,7 +116,7 @@ La base se escribe **dos veces con los mismos nombres y la misma estructura**: e
    - **`ArchivoCsv`** guarda el archivo abierto (y la ruta, para los mensajes): no hay variables globales. Un texto con coma, comillas o espacios en `version`, `equipo` o `fase` da `IO_ERR_ARGUMENTO` y la fila no se escribe.
    - **Pruebas** (`c/tests/test_io.c`): el golden (N, Σm, primera y última fila, `perm` identidad); comentarios, tabuladores y CRLF; errores con su número de línea; ida y vuelta bit a bit con `%.17g`; `guardar_acc` con una `perm` no trivial y tamaño N·3·8; cabeceras, filas y columnas de los CSV; sin fugas con `particulas_reservar` y `particulas_destruir`.
    - **En Python** los códigos son los mismos (`IO_OK`, `IO_ERR_*`, en `io_texto.py`) y los mensajes salen igual por stderr. `leer_particulas` hace una sola pasada (las filas van a una lista y al final a los arreglos): si falla, no devuelve nada a medias. Cada campo se revisa con la sintaxis decimal de `strtod` antes de `float()`, porque `float()` acepta además `1_0` y dígitos que no son ASCII; las líneas se cortan solo en `\n`, como `getline`. `"%.17g" % x` de Python escribe el mismo texto que el `printf` de C (comprobado en 15 valores difíciles, subnormales y −0 incluidos). `ArchivoCsv` es un objeto con `f` y `ruta`. Pruebas (`tests/python/test_io.py`): IO1–IO5 y la falla en la línea 1001 de IO6; las fugas de IO6 no aplican.
-   **`Particulas` en Python** (`aplicacion/particulas.py`). El dominio no la usa: sus funciones reciben los arreglos sueltos. La usan el `Motor`, `simulacion`, `io` y las `Salidas`, así que vive en la capa de aplicación como `@dataclass(slots=True)`, sin romper «sin clases en el dominio». Campos, con los nombres de los parámetros del dominio: `pos`, `v` y `acc` float64 (N, 3), `m` float64 (N,), `claves` uint64 (N,), `perm` int64 (N,) y `caja`, la tupla `(min_x, min_y, min_z, lado)`; `n` es una propiedad. `particulas_crear(n)` es el `particulas_reservar` de C: ceros y `perm = 0..n−1`. **Regla para v1:** `ordenar` reescribe los arreglos en su lugar (`ps.pos[:] = …`) y nunca los reemplaza, así que pueden ser vistas de NumPy sobre bloques de `SharedMemory` y cada proceso arma su propia `Particulas` sobre ellas; la caja sí se reemplaza y viaja aparte.
+   **`Particulas` en Python** (`aplicacion/particulas.py`). El dominio no la usa: sus funciones reciben los arreglos sueltos. La usan el `Motor`, `simulacion`, `io` y las `Salidas`, así que vive en la capa de aplicación como `@dataclass(slots=True)`, sin romper «sin clases en el dominio». Campos, con los nombres de los parámetros del dominio: `pos`, `v` y `acc` float64 (N, 3), `m` float64 (N,), `claves` uint64 (N,), `perm` int64 (N,) y `caja`, la tupla `(min_x, min_y, min_z, lado)`; `n` es una propiedad. `particulas_crear(n)` es el `particulas_reservar` de C: ceros y `perm = 0..n−1`. **Regla para v1:** `ordenar` reescribe los arreglos en su lugar (`ps.pos[:] = …`) y nunca los reemplaza, así que pueden ser vistas de NumPy sobre bloques de `SharedMemory` y cada proceso arma su propia `Particulas` sobre ellas; la caja sí se reemplaza y viaja aparte. **Regla para v2:** el número de partículas de cada proceso cambia de un paso a otro, así que los campos de `ps` son vistas `[:n]` de buffers con capacidad que guarda el motor, y el motor las reasigna (`ps.pos = buffer[:n]`) en `ordenar`, en `reunir` y al volver a su tramo después de `reunir`. La memoria no se reemplaza: solo la vista. `ps.n` sigue siendo `m.shape[0]`. Nadie guarda una referencia a un campo de `ps` entre dos llamadas al `Motor` (`simulacion` no lo hace).
 
    **En Python (módulos 2 a 6),** un archivo por cada `.c`: `python/gravitree/dominio/{caja,morton,orden,scan,prefijas}.py`. Sin clases: `pos` es una matriz N×3 de `float64` (la que da `genera.py`), la caja es la tupla `(min_x, min_y, min_z, lado)`, en el orden del struct `Caja`, las claves son `uint64` y `perm` es `int64`. **Los índices, `perm` incluida, son `int64` en todo el dominio de Python** (en C son `int`): es el entero nativo de Numba para indexar, y con N = 200 000 la diferencia de memoria (1,6 MB contra 0,8 MB) no importa. Las funciones con rango **escriben en un arreglo que pasa quien llama**, como en C, para que los trozos de una versión paralela caigan en el mismo arreglo. Los bucles van con `@njit(cache=True)` de Numba: con `cache=True` los procesos de multiprocessing, que en macOS arrancan con *spawn*, leen lo compilado en vez de compilar otra vez.
 2. `caja`: `caja_raiz(pos)`, con el mínimo y el máximo, devuelve un cubo que contiene a todas.
@@ -138,8 +140,8 @@ La base se escribe **dos veces con los mismos nombres y la misma estructura**: e
    | Ordenar | `void ordenar_por_clave(const uint64_t *claves, int n, int *perm)` | `ordenar_por_clave(claves) -> perm` (`np.argsort(kind="stable")`) |
    | Permutar | `void permutar(const double *origen, const int *perm, int desde, int hasta, double *destino)` | `permutar(origen, perm, desde, hasta, destino)`; `origen` puede ser de N o N×3 (copia la fila) |
    | Radix | `radix_histograma`, `radix_dispersar` | sin traducción: solo los usan OpenMP y pthreads |
-   - `ordenar_por_clave(claves)`: con `qsort` (en Python, `argsort`). **Solo la usan la versión secuencial y el proceso principal de v1**, que ordena con un `MotorSecuencial` interno (ver «Plan de paralelización de v1»).
-     - Reserva memoria (`malloc` de los pares clave–índice) en cada llamada, así que la secuencial hace un `malloc` por paso al ordenar. Se acepta porque solo la usa la secuencial; las versiones paralelas ordenan con el radix por rangos, sobre buffers que reservan ellas.
+   - `ordenar_por_clave(claves)`: con `qsort` (en Python, `argsort`). **Solo la usan la versión secuencial, el proceso principal de v1**, que ordena con un `MotorSecuencial` interno (ver «Plan de paralelización de v1»), **y cada proceso de v2 sobre sus claves locales** (ver «Plan de paralelización de v2»). Dentro de un proceso de v2 no hay hilos entre los que repartir trozos, y `argsort` estable da la misma permutación que el radix LSD, que también es estable.
+     - Reserva memoria (`malloc` de los pares clave–índice) en cada llamada, así que la secuencial hace un `malloc` por paso al ordenar. Se acepta porque solo la usan la secuencial, v1 y v2 (en Python, donde `argsort` reserva igual); v3 y v4 ordenan con el radix por rangos, sobre buffers que reservan ellas.
    - Radix sort por rango, para las versiones paralelas: 8 pasadas de 8 bits sobre la clave de 63 bits, del dígito menos significativo al más significativo. Cada pasada tiene dos funciones:
      - `radix_histograma(claves, desplazamiento, desde, hasta, hist)`: cuenta en `hist[256]` cuántas claves del trozo `[desde, hasta)` tienen cada valor del dígito `(clave >> desplazamiento) & 0xFF`. Un histograma por trozo.
      - `radix_dispersar(claves, perm, desplazamiento, desde, hasta, inicio_dig, claves_dest, perm_dest)`: copia cada elemento del trozo a su posición final según `inicio_dig[256]`, la primera posición libre de cada dígito para ese trozo. Recorre el trozo en orden, así que la pasada es estable.
@@ -213,6 +215,7 @@ La base se escribe **dos veces con los mismos nombres y la misma estructura**: e
    | Criterio de apertura | `int celda_aceptable(const Arbol *a, const Particulas *ps, int nodo, int i, double theta)` | `celda_aceptable(arbol, pos, nodo, i, theta) -> bool` |
    | Una partícula | `void acc_particula(const Arbol *a, const Particulas *ps, int i, double theta, double eps, double acc[3], int *interacciones)` | `acc_particula(arbol, pos, m, i, theta, eps) -> (ax, ay, az, interacciones)` |
    | Por rango | `void acc_rango(const Arbol *a, Particulas *ps, int desde, int hasta, double theta, double eps, int *interacciones)` | `acc_rango(arbol, pos, m, desde, hasta, theta, eps, acc, interacciones)` |
+   | Por lista de índices | `void acc_indices(const Arbol *a, Particulas *ps, const int *indices, int desde, int hasta, double theta, double eps, int *interacciones)` | `acc_indices(arbol, pos, m, indices, desde, hasta, theta, eps, acc, interacciones)` |
    | Suma directa O(N²) | `void acc_directa(Particulas *ps, int desde, int hasta, double eps)` | `acc_directa(pos, m, desde, hasta, eps, acc)` |
 
    - **Índices.** Las funciones reciben las partículas como parámetro; el árbol no guarda punteros a ellas. `i`, `j`, `inicio` y `cuenta` son índices del arreglo **ordenado por Morton**, y las aceleraciones quedan en ese orden. `ps->perm` las devuelve al orden del archivo, y eso lo hace `io`.
@@ -230,6 +233,7 @@ La base se escribe **dos veces con los mismos nombres y la misma estructura**: e
      `interacciones` puede ser `NULL`.
    - **θ = 0 es exacto.** No se acepta ninguna celda, se llega a todas las hojas y cada `j != i` se suma una vez: **N − 1 interacciones exactas** por partícula. Las hojas se visitan en orden de `inicio`, el mismo orden de `j` que `acc_directa`, así que el resultado coincide **bit a bit** con la suma directa y no depende de `masa` ni del cm.
    - **`acc_rango`** llama a `acc_particula` para cada `i` de `[desde, hasta)`, escribe `ps->ax/ay/az[i]` y, si `interacciones` (un arreglo de longitud `ps->n`) no es `NULL`, `interacciones[i]`. Cada iteración escribe solo su `i`, así que v3 y v4 se reparten subrangos con `schedule(dynamic)` sin carreras. El total de interacciones lo suma quien llama, en `long long`.
+   - **`acc_indices`** es `acc_rango` sobre una lista: para cada `k` de `[desde, hasta)` toma `i = indices[k]`, llama a `acc_particula` y escribe `ps->ax/ay/az[i]` y, si `interacciones` no es `NULL`, `interacciones[i]` (de longitud `ps->n`, como en `acc_rango`). El rango es de la lista, no de las partículas. Los `indices` no se repiten, así que cada iteración escribe solo su `i` y los subrangos se reparten sin carreras. Con `indices[k] = k` da lo mismo que `acc_rango`, bit a bit. La usa v2: en su árbol combinado, las partículas locales no son contiguas (ver «Plan de paralelización de v2»), y la regla de la celda propia no cambia, porque `i` es un índice del arreglo que recorre el árbol. En Python, `indices` es int64. Prueba F8 (Python y C): igual bit a bit a `acc_rango` con la identidad, por subrangos de la lista y con los índices permutados.
    - **`acc_directa`** suma sobre las N fuentes para cada `i` de `[desde, hasta)`, salta `j == i` y escribe en `ps->ax/ay/az`. Es la referencia de las pruebas y de `verifica`. Como escribe en `ps`, no lo recibe `const`, igual que `acc_rango`.
    - **Pruebas** (`c/tests/test_fuerzas.c`): dos partículas contra la fórmula (ε = 0 y 0,01); θ = 0 contra `acc_directa` (error ≤ 10⁻¹², bit a bit en la práctica) y N − 1 interacciones exactas; la regla de la celda propia en todos los ancestros de cada `i` con θ ∈ {0,5; 1; 10}; error contra θ; Σ m·a ≈ 0 en la suma directa; `acc_rango` por subrangos igual bit a bit.
    - **Prueba de la celda armada.** Se arma una celda de `lado = 1` (cubo `[0, 1]³`) con dos partículas. `i` tiene masa `0,001` y está en `(0, 0, 0)`; la otra tiene masa `1` y está en `(0,99, 0,99, 0,99)`. El centro de masa queda cerca de la esquina opuesta, con `r² ≈ 2,93`, así que con **θ = 0,9** se cumple `lado² < θ²·r²` (`1 < 2,37`). La prueba verifica primero esa desigualdad, para asegurar que el caso es el que importa, y luego que `celda_aceptable` devuelve **falso**.
@@ -316,11 +320,13 @@ La base se escribe **dos veces con los mismos nombres y la misma estructura**: e
     | Simular | `int simulacion_ejecutar(const Motor *m, const Parametros *par, Particulas *ps, const Salidas *sal)` | `simulacion_ejecutar(motor, par, ps, sal) -> int` (`aplicacion/simulacion.py`) |
     | Medición | `medicion_nombre`, `medicion_sumar`, `medicion_leer`, `medicion_reiniciar`, `medicion_reloj` y el enum `Fase` | las mismas funciones y las constantes `FASE_ORDEN` … `FASE_COMUNICACION`, `FASE_CANTIDAD` (`aplicacion/medicion.py`); el reloj es `time.perf_counter` |
     | Línea de comandos | `int cli_leer(int argc, char **argv, Parametros *par)` | `cli_leer(argv) -> Parametros \| None` (`adaptadores/cli.py`; `argv` como `sys.argv`) |
-    | Programa | `int main_gravitree(const Motor *m, int argc, char **argv)` | `main_gravitree(motor, argv) -> int` (`adaptadores/cli.py`) |
+    | Programa | `int main_gravitree(const Motor *m, int argc, char **argv)` | `main_gravitree(motor, argv, escribe=True) -> int` (`adaptadores/cli.py`) |
+
+    - **`escribe`** (solo en Python, porque en C no hay versión MPI). Con `escribe=False`, `main_gravitree` arma un `SalidasArchivo` que no abre ni escribe nada, pero con los mismos miembros no `None` que pidió `par`: cada uno devuelve 0. Así los procesos de v2 distintos del 0 llaman igual a `reunir`, que es colectivo, en los mismos momentos que el 0, y solo el 0 escribe (`escribe = rank == 0`). Prueba S9.
 
     - **Al empezar**, `medicion_reiniciar`, `iniciar(par)` y `arbol_crear(n)`; al terminar, `cerrar` y `arbol_destruir`. θ y ε los toma el `Motor` de `par` en `iniciar`.
     - **Cómo se resta la comunicación interna.** Cada llamada al `Motor` se cronometra con `medicion_reloj`. Antes de la llamada se lee `c0 = medicion_leer(FASE_COMUNICACION)`; después, `Δc = medicion_leer(FASE_COMUNICACION) − c0` es lo que la versión registró adentro. La fase de la llamada recibe `tiempo − Δc` y `comunicacion` recibe `Δc`. `kick` y `drift` se suman en `integracion`, y el `reunir` final va entero a `comunicacion`. Ejemplo (prueba S4): `aceleraciones` dura 0,30 s y declara 0,25 s, así que `recorrido` recibe 0,05 y `comunicacion` 0,25.
-    - **Cuándo se escribe la energía.** Una fila en el paso 0, después de las primeras aceleraciones, y una al final de cada paso, **después del segundo *kick***: en leapfrog es el único momento en que posiciones y velocidades son del mismo instante. Antes de cada fila, `reunir` si existe. La cinética se suma sobre `[0, N)`; el potencial es `potencial_directa` con N ≤ `ENERGIA_N_DIRECTA` y `potencial_bh` con el árbol del paso, θ y ε si N es mayor (el segundo *kick* no mueve las posiciones, así que el árbol sigue valiendo). Nada de esto se cronometra.
+    - **Cuándo se escribe la energía.** Una fila en el paso 0, después de las primeras aceleraciones, y una al final de cada paso, **después del segundo *kick***: en leapfrog es el único momento en que posiciones y velocidades son del mismo instante. Antes de cada fila, `reunir` si existe. La cinética se suma sobre `[0, N)`; el potencial es `potencial_directa` con N ≤ `ENERGIA_N_DIRECTA` y `potencial_bh` con el árbol del paso, θ y ε si N es mayor (el segundo *kick* no mueve las posiciones, así que el árbol sigue valiendo). **Si existe `reunir`**, el potencial con árbol usa **un árbol nuevo de las partículas reunidas** (`arbol_construir(arbol_crear(n), …)` sobre `ps` después de `reunir`), no el árbol del paso: en v2 el árbol del paso es el local del proceso 0 y no describe las N partículas que deja `reunir`. Después de `reunir`, `ps` está en orden Morton global y con la caja global, así que cumple la precondición de `arbol_construir`. `simulacion` solo revisa `reunir != NULL`, sin preguntar qué versión es; en C esa rama nunca se usa, pero las dos `simulacion` siguen iguales. Prueba S8, en Python y en C. Nada de esto se cronometra.
     - **`cli_leer`.** Valores por defecto de la tabla de parámetros; `--input` obligatorio. Acepta `--clave valor` y `--clave=valor` (y `-p 4` o `-p=4`). Rechaza `--steps` < 0, `--dt` ≤ 0, `--eps` o `--theta` < 0, valores que no son números finitos, `-p` ≤ 0, rutas vacías, argumentos sueltos y una opción común sin valor. En una opción extra, el argumento siguiente es su valor salvo que empiece con `-` y no sea un número (`--desfase -5` vale `"-5"`). Como las claves de `par->extra` apuntan a `argv`, en `--clave=valor` escribe un `'\0'` sobre el `=`.
     - **En Python.** `simulacion.py` sigue el mismo pseudocódigo, con la misma resta de la comunicación interna y la misma regla de la energía. Diferencias: (1) `construir_arbol(ps, arbol)` **devuelve** el árbol, que puede ser otra tupla si creció; `simulacion` lo crea con `arbol_crear(n)` y se queda con el que le devuelven, así que sigue siendo su dueña, como en C. (2) `Salidas` es un `Protocol` con tres miembros, `guardar_acc(ps)`, `escribir_energia(paso, cinetica, potencial)` y `escribir_tiempo(paso, fase, segundos)`, cada uno `None` si no se pidió; devuelven 0 o un código, como en C. El contexto es el objeto que implementa el puerto (`SalidasArchivo` en `cli.py`). (3) `cerrar` va en un `try/finally`: también se llama si una llamada lanza una excepción. (4) `Parametros` es un `@dataclass` (`aplicacion/parametros.py`) con los valores por defecto de la tabla y `extra: dict[str, str]`; el límite de 16 cuenta opciones, repetidas incluidas, como en C. `cli_leer` valida con la sintaxis de `strtol` y `strtod` (rechaza `1_000`, que `int()` aceptaría), los enteros hasta `INT_MAX`, y no usa `argparse`, que abrevia opciones y sale con su propio código. El Motor secuencial es `MotorSecuencial` (`versiones/secuencial.py`): su estado (θ, ε y los buffers de `ordenar`, que solo crecen) va en el objeto, no en un `static`. Ejecutable: `python -m gravitree.versiones.secuencial`, con los mismos argumentos y códigos 0/1/2 que `build/cc/gravitree_secuencial`.
     - **Pruebas en Python:** `test_medicion.py` (M6, `Particulas` y `param_extra`), `test_simulacion.py` (S1–S5; S4 y S5 con motores de prueba que no dependen del secuencial), `test_cli.py` (S6), `test_secuencial.py` (M1–M5, que `ordenar` no reemplace los arreglos, y S7 con el punto de entrada) y `test_contra_c.py`, que corre los dos ejecutables sobre el golden y siempre compila el de C con make: **X1**, `--dump-acc` con `--steps 0`: error relativo máximo 1,6·10⁻¹⁵ con θ = 0 y 1,8·10⁻¹⁵ con θ = 0,5 (cota 10⁻¹⁴; unas 100 de 2000 filas iguales bit a bit, por la FMA de clang). **X2**, energía de 100 pasos con θ = 0,5: diferencia relativa máxima 5,0·10⁻¹⁶ (cota 10⁻¹⁰). **X3**, `--timing`: la misma cabecera, las mismas 30 filas y las mismas columnas salvo los segundos. **X4**, `tools/verifica.py` sobre la salida de Python con `--energy`: θ = 0, máximo 1,2·10⁻¹⁴ y |ΔE/E₀| 3,5·10⁻⁸; θ = 0,5, mediana 3,86·10⁻³ y |ΔE/E₀| 6,8·10⁻⁶. S2 se reforzó tras el rojo, en Python y en C (`test_simulacion.c`): con un motor sin aceleraciones nada se mueve y la energía quedaba constante, así que ahora exige cinética > 0 y un potencial más bajo al final.
@@ -342,7 +348,7 @@ La base se escribe **dos veces con los mismos nombres y la misma estructura**: e
 | Versión | Parte de | Qué se paraleliza | Requisito del enunciado que cubre |
 | --- | --- | --- | --- |
 | v1 multiprocessing | `base_python` | `acc_rango` por trozos en orden Morton; el árbol en memoria compartida, reconstruido o enviado | Estrategia del árbol elegida con mediciones |
-| v2 MPI | `base_python` | Cada proceso, un tramo de la curva Morton; `ordenar` redistribuye, se intercambian solo las celdas y hojas de `celdas_para_caja` y `reunir` junta todo para las salidas | Partición espacial sin replicar el árbol |
+| v2 MPI | `base_python` | Cada proceso, un tramo de la curva Morton; `ordenar` redistribuye, `construir_arbol` intercambia solo las celdas y hojas de `celdas_para_caja` y arma un árbol combinado (locales + árbol esencial) que recorre `acc_indices`, y `reunir` junta todo para las salidas | Partición espacial sin replicar el árbol |
 | v3 OpenMP | `base_c` | `#pragma omp parallel for` sobre los rangos de Morton, radix sort (`radix_histograma`/`radix_dispersar`), *scan* por bloques, niveles y fuerzas | Construcción paralela por Morton y balance de carga |
 | v4 pthreads | `base_c` | Los mismos rangos y las mismas funciones de radix y *scan*, repartidos a mano entre hilos, con barreras entre fases y una cola de trozos para balancear | Igual que OpenMP, con control explícito de hilos |
 | v5 CUDA | `base_c` traducido | Cada función de rango pasa a ser un kernel; `thrust::sort_by_key` para ordenar | Árbol plano, ordenado, recorrido sin recursión |
@@ -437,6 +443,136 @@ Speedup con p = 6 en las dos corridas del Mac (la primera, a las 11:09; la de la
 - **`mensajes` es la peor y deja de escalar.** Lo que mide el principal, el pickle y la copia de `acc`, es poco: unos 4 ms por paso con N = 200 000. Lo caro es lo que no ve el principal: enviar 27 MB a cada hijo por el pipe del `Pool`, de uno en uno, y deserializarlos. Eso va en `recorrido`, que con p = 6 suma 1,7 s más que en `compartida` en los 10 pasos. Con N = 20 000 no gana nada entre p = 4 y p = 6 (0,648 contra 0,973 s en esta corrida). Por eso quedó como la estrategia acotada: tiene las mismas pruebas y la misma matriz que las otras dos, pero con N = 200 000 solo se mide con p ∈ {1, 6}.
 - **Fracción secuencial.** `orden` + `construccion` en el principal son ≈ 3 % del paso con N = 200 000 y p = 1 (2,9 % y 3,4 % en dos corridas; ≈ 5 % con N = 20 000). Con p = 6 ya son el 9–10 %, porque `recorrido` se reparte y ellas no. La cota de Amdahl con p = 6 es 1/(0,03 + 0,97/6) ≈ 5,2. Los ≈ 2,4 medidos están lejos de esa cota, sobre todo por los núcleos de eficiencia de este equipo, así que el PC2 dirá cuánto se acerca. Con p = 1 de `compartida`, tener procesos cuesta entre 0 % y 2 % con N = 200 000 y entre 1 % y 8 % con N = 20 000, según la corrida.
 - **La medición del Mac es indicativa:** dos corridas iguales dieron speedups distintos hasta en un 30 % (mensajes, N = 20 000, p = 6: 1,44 y 1,02). La decisión se confirma con `tools/medir_v1.py` en el PC2; si allí `local` gana por más que la variación entre repeticiones, se cambia el valor por defecto.
+
+### Plan de paralelización de v2
+
+**Estado:** plan aprobado y sin implementar. Las cifras son estimaciones, salvo las de las comprobaciones del paso 0b (Mac Apple A18 Pro, Open MPI 5.0.11 de Homebrew, mpi4py 4.1.2).
+
+v2 reparte las partículas por tramos de la curva Morton: cada proceso de MPI tiene las suyas, construye su árbol local y recibe de los demás **solo la parte de sus árboles que pide θ**, el árbol esencial (LET, de `celdas_para_caja`). No se replica ni el árbol ni las partículas. Archivos en `python/gravitree/versiones/v2_mpi/`:
+
+- `motor.py`: `MotorMPI`.
+- `particulas_locales.py`: buffers con capacidad, vistas `[:n]` y el primer reparto.
+- `particion.py`: la bisección de los separadores.
+- `calentar.py`: compila la caché de Numba con un solo proceso.
+- `__main__.py`: `python -m mpi4py -m gravitree.versiones.v2_mpi`, o `build/py/gravitree_mpi` con `make py`.
+
+Todo lo de MPI vive ahí: el dominio no importa MPI y `aplicacion` no nombra versiones.
+
+**Qué hace cada proceso en cada fase.** Los tamaños son con N = 200 000 y p = 4, así que n ≈ 50 000 por proceso y N_remoto = 150 000. Un nodo del árbol ocupa 72 B (4 int64 y 5 float64), y el árbol global tiene unos 294 000 nodos (≈ 21 MB). **Después de `reunir`, toda llamada del `Motor` salvo `reunir` y `cerrar` (`ordenar`, `construir_arbol`, `aceleraciones`, `kick` y `drift`) empieza volviendo a la vista `[:n0]`** de su tramo; es O(1).
+
+| Fase | Qué calcula cada proceso | Qué se comunica (mpi4py; bytes) | `medicion_sumar(FASE_COMUNICACION)` |
+| --- | --- | --- | --- |
+| `iniciar` | Guarda θ y ε y valida `--particion` y `--medir-bytes`. Toma `size` y `rank` de `COMM_WORLD.Dup()`. Si `par.p != size`, sale con código 2 (ver «Salida con error»). Deja `repartido = reunido = False` y los buffers sin reservar | `Dup` (y `Barrier` si hay error) | nada |
+| `ordenar` | **1ª vez:** si N < p, sale con código 1. Si no, se queda con las filas `[N·r/p, N·(r+1)/p)` del archivo, copiadas a sus buffers, con `perm` = esas filas. **Siempre:** `caja_ajustada(pos, 0, n)`; la caja global es `caja_raiz` de los 2 puntos extremos globales, igual bit a bit a `caja_raiz` de las N. `claves_morton`, `ordenar_por_clave` y `permutar` en `[0, n)`; la bisección de los separadores; el intercambio; y otra vez `claves_morton`, `ordenar_por_clave` y `permutar` en `[0, n_nuevo)`, que mezcla los tramos recibidos | `Allreduce(MIN)` de 6 float64 (los mínimos y −máximos): 48 B. Bisección: ≤ 63 `Allreduce(SUM)` de p − 1 int64 (≈ 1,5 KB) y un `Allgather` de las cuentas iguales para desempatar. `Alltoall` de cuentas: 32 B. Dos `Alltoallv`: float64 (k, 7) con pos, v y m, e int64 con `perm`, **64 B por partícula que migra**. En el primer paso migra ≈ 75 %: ≈ 2,4 MB enviados y recibidos por proceso (9,6 MB en total). Después, solo las que cruzan un borde (estimado < 1 %, < 32 KB por proceso; a medir) | cada llamada MPI |
+| `construir_arbol` | `arbol_construir` local en `[0, n)`, que se devuelve a `simulacion`. Por cada caja remota, `celdas_para_caja(arbol, caja_r, θ, …)` en dos pasadas, y se empacan las celdas aceptadas como pseudopartículas (cm, masa) y las partículas de las hojas como (pos, m). Con lo recibido, el **árbol combinado**, privado del motor: locales y LET en buffers, con `claves_morton`, `ordenar_por_clave`, `permutar` y `arbol_construir` sobre n + \|LET\| | `Allgather` de 7 float64 por proceso (la caja ajustada y el `n_nodos` del árbol local): 224 B. `Alltoall` de cuentas. `Alltoallv` de la LET, float64 (k, 4), 32 B por pseudopartícula: ≈ 0,34–0,39 × 150 000 ≈ 51 000–58 000, es decir ≈ 1,6–1,9 MB recibidos por proceso (cota de E3 con N = 20 000). Replicar los árboles locales de los demás costaría ≈ 16 MB por proceso | las 3 llamadas |
+| `aceleraciones` | `acc_indices(arbol_combinado, …, locales, 0, n, θ, ε, …)` sobre las posiciones de las locales en el arreglo combinado, y se copian a `ps.acc` | nada | nada |
+| `kick`, `drift` | `kick` y `drift` del dominio en `[0, n)` | nada | nada |
+| `reunir` | Idempotente: si ya está `reunido`, no hace nada (con `--dump-acc` y `--energy`, el paso 0 la llama dos veces). Si no, el 0 junta las N en sus buffers: su tramo es el primero, así que quedan en orden Morton global. Los demás no cambian, y el `ordenar` siguiente no tiene que repartir nada | `Gather` de n (p int64) y `Gatherv` con `IN_PLACE` en el 0 de float64 (n, 10) con pos, v, acc y m, más `perm` y `claves`: 96 B por partícula. El 0 recibe ≈ 14,4 MB | nada: `simulacion` anota el `reunir` final entero en `comunicacion`, y los de `--energy` y `--dump-acc` no se cronometran |
+| `cerrar` | Libera los buffers. **Nunca se comunica**: `simulacion` lo llama en un `finally`, y si un proceso llega por un error, un colectivo lo dejaría esperando frente a los demás. Con `--medir-bytes`, imprime su línea | nada | nada |
+
+**Decisiones.**
+
+- **a. Orden local.** Cada proceso ordena sus n claves con `ordenar_por_clave` (`argsort` estable); el radix no se traduce a Python (módulo `orden`).
+- **b. Partición por conteo exacta, por bisección.**
+  - El tramo k tiene las partículas de posición global `[N·k/p, N·(k+1)/p)`.
+  - Con las claves locales ya ordenadas, cada separador se busca por bisección sobre `[0, 2⁶³)`: en cada iteración, cada proceso cuenta con `searchsorted` cuántas claves tiene por debajo de los p − 1 candidatos, y un `Allreduce(SUM)` da las cuentas globales. Son a lo sumo 63 iteraciones.
+  - **Desempate determinista:** el orden total es (clave, proceso, posición local), el de un ordenamiento estable de la concatenación por procesos. Si un separador cae entre claves iguales a K, las que faltan se toman en orden de proceso, con un `Allgather` de cuántas iguales a K tiene cada uno. Con p = 1 es el `argsort` estable de la secuencial.
+  - **Qué viaja:** pos, v y m (float64, k × 7) y `perm` (int64), que tiene que viajar para que `perm[k]` siga siendo la fila del archivo. Las claves se calculan de nuevo con la misma caja (salen idénticas). `acc` no viaja, porque `aceleraciones` la reescribe antes del segundo *kick*.
+  - La bisección recibe una función `contar_global(candidatos)`, para probarla sin MPI con p procesos simulados (prueba MPI-B).
+  - Se descartaron el `Allgather` de todas las claves (replica N claves y su orden en cada proceso: 1,6 MB por paso), el histograma de los bits altos (aproximado; en «concentrado» casi todo cae en pocas casillas) y el muestreo (aproximado en ±N/s).
+- **c. n variable.** Buffers con capacidad, que crecen a max(2·capacidad, necesario) como el árbol, y vistas `[:n]` (regla para v2 en el módulo 1). `arbol_crear(ps.n)` de `simulacion` recibe la N global, porque cada proceso leyó el archivo completo: sobra memoria (≈ 50 MB por proceso con N = 200 000) y no hace falta tocar `simulacion`.
+- **d. Fuerzas remotas: árbol combinado con `acc_indices`.**
+  - Las pseudopartículas de la LET entran al árbol como partículas, junto con las locales, ordenadas por clave con la caja global.
+  - Las locales ya no son contiguas: el cm de una celda remota cuyo cubo corta el borde entre dos tramos puede tener una clave dentro del tramo local. Por eso las recorre `acc_indices`, con la lista de sus posiciones.
+  - La regla de la celda propia queda igual, porque `i` es un índice del arreglo combinado. Con p = 1 la LET está vacía y `acc_indices` con la identidad da lo mismo que `acc_rango`.
+  - Se descartaron:
+    - la suma directa contra la LET, como en E2: 50 000 × 51 000 ≈ 2,6·10⁹ interacciones por proceso y paso, unas 75 veces las ≈ 3,4·10⁷ de un cuarto del árbol global (678 por partícula con θ = 0,5), ≈ 28 s por paso;
+    - un árbol aparte con solo la LET, que necesitaría una regla geométrica nueva para destinos que no están en el árbol.
+  - **Condición para seguir: la prueba E7** (dominio, 4 procesos simulados como E2, en las tres distribuciones). Con θ = 0, máximo < 10⁻¹² contra `acc_directa`. Con θ = 0,5, la mediana y el p99 ≤ 1,1 veces los del árbol global. Reporta además el promedio de interacciones por partícula local en el árbol combinado frente al árbol global, y el tamaño del árbol combinado (n + \|LET\|). **Si las interacciones pasan de 1,5 veces las del árbol global, se para y se vuelve a decidir (d).**
+- **e. Una caja por proceso.** Una sola `caja_ajustada` (con la limitación \|LET\|/N_remoto ≤ 1 del módulo `esencial`). Varias cajas en un solo recorrido quedan como extensión, con su especificación antes.
+- **f. Primer reparto.** `main_gravitree` no cambia: cada proceso lee las N filas, y en el primer `ordenar` se queda con un bloque de filas y suelta el resto. El primer `Alltoallv` es grande, pero cae en el paso 0, y las mediciones usan los pasos 1 a 10.
+- **g. Salidas y `reunir`.**
+  - `main_gravitree(motor, argv, escribe=rank == 0)` (módulo 12): solo el 0 escribe, y los demás llaman a `reunir` en los mismos momentos.
+  - Después de `reunir`, el 0 tiene las N hasta la próxima llamada del `Motor`, que vuelve a `[:n0]`. Los demás no cambian.
+- **h. Energía con N > `ENERGIA_N_DIRECTA`.** Si existe `reunir`, el potencial con árbol usa un árbol nuevo de las partículas reunidas (módulo 12), en Python y en C. Los procesos distintos del 0 calculan una energía local que se descarta; va en paralelo con la del 0, así que no suma tiempo de pared.
+- **i. Medición.**
+  - Al CSV van los tiempos del proceso 0, sin `Barrier`. La espera de un proceso desbalanceado queda en la `comunicacion` del colectivo siguiente (el `Allreduce` de la caja o el `Alltoallv` de la LET).
+  - **`--medir-bytes`:** cada proceso acumula, en todos los pasos:
+    - `bytes_let`: los bytes que recibe en los `Alltoallv` de la LET;
+    - `bytes_migracion`: los que recibe en los `Alltoallv` de `ordenar`;
+    - `bytes_arboles_remotos`: lo que costaría recibir los árboles locales de los demás, Σ_{q ≠ r} `n_nodos_q` × 72 B, con el `n_nodos` del **árbol local** de cada proceso (el que devuelve `construir_arbol`, no el combinado), que llega en el `Allgather` de las cajas.
+  - Al cerrar, cada proceso imprime su línea (formato en «Parámetros propios»), y la prueba las ordena.
+- **j. `-p` y ejecución.**
+  - Si `-p` no coincide con el tamaño del comunicador, código 2.
+  - `build/py/gravitree_mpi` lee `-p`/`-p=` (1 por defecto), calienta la caché y hace `exec mpirun $(MPIRUN_OPCIONES) -n $p python -m mpi4py -m gravitree.versiones.v2_mpi "$@"`.
+  - En el Makefile, `MPIRUN_OPCIONES ?= --oversubscribe`. En este Mac, `-n 7` falla sin esa opción (6 núcleos). Con MPICH, que no la tiene, se usa `make py MPIRUN_OPCIONES=`, y va en el README.
+- **k. `--particion {conteo,costo}`.** El mínimo es `conteo`. Bosquejo de `costo`: el peso de cada partícula son sus interacciones del paso anterior (`acc_indices` las escribe), viajan con ella, y la bisección suma pesos en vez de cuentas; el primer paso pesa 1, como `conteo`. Un valor inválido termina con código 2 en `iniciar`, antes de cualquier colectivo de trabajo.
+- **l. N < p.** Se rechaza: el primer `ordenar` termina con código 1 y un mensaje. Con N ≥ p, la partición exacta nunca deja un proceso vacío, y `reunir` no vacía a nadie, así que no hay guardas para procesos vacíos (`caja_ajustada` y `arbol_construir` exigen n ≥ 1). Las hojas de nivel 21 con claves iguales repartidas entre dos procesos dan fuerzas correctas: para la caja del otro proceso, d ≈ 0, así que la hoja viaja como partículas y se suma directo.
+- **m. El intercambio de la LET va en `construir_arbol`**, para que `recorrido` sea solo `acc_indices`, como en las otras versiones. **Por eso la `construccion` de v2 no se compara uno a uno con la de v3 y v4:** incluye `celdas_para_caja`, el empaque de la LET y dos árboles (el local y el combinado).
+
+**Salida con error.** Comprobado con `mpirun -n 2` (paso 0b):
+
+| Caso | Con `python -m mpi4py` | Sin el runner |
+| --- | --- | --- |
+| Todos hacen `sys.exit(2)` | código 2, termina en 0,9 s | — |
+| Solo el 0 hace `sys.exit(2)` y el otro espera en un `Allreduce` | código 2 | **se cuelga** |
+| Solo el 1 lanza una excepción | código 1, con el traceback | **se cuelga** |
+| El 0 llama a `Abort(3)` | código 3 | — |
+
+- **Siempre con el runner de mpi4py** (`python -m mpi4py -m …`), en el envoltorio y en las pruebas. El runner convierte un `SystemExit` con código distinto de 0, o una excepción sin atrapar, en `MPI_Abort(código)`, y Open MPI mata a los demás procesos y devuelve ese código. Sin el runner, un error en un solo proceso deja a los demás esperando para siempre.
+- **Código 2** (parámetros): `cli_leer` falla, `--particion` o `--medir-bytes` no sirven, o `-p` no coincide con el tamaño. Todos los procesos llegan a la misma conclusión, porque leen el mismo `argv`, y salen con `sys.exit(2)`.
+- **Código 1** (ejecución): N < p en el primer `ordenar`, o un error de lectura o escritura. Si solo el 0 falla al escribir, su `sys.exit(1)` aborta a los que esperan en un colectivo. Una excepción inesperada también da 1. El `__main__` es de una línea, como el de las otras versiones, y no llama a `Abort` por su cuenta.
+- **Mensajes propios de v2** (código 2 de `iniciar` y código 1 de N < p): el primer proceso que sale aborta a los demás y puede matar al 0 antes de que imprima. Por eso el 0 imprime con `flush`, después hay un `Barrier`, y luego todos hacen `sys.exit`. Todos llegan al `Barrier` porque evalúan la misma condición, así que el mensaje sale una sola vez.
+- Los mensajes de `cli_leer` vienen del `main` común y salen de 1 a p veces: cada proceso imprime antes de su propio `exit`, así que al menos uno siempre aparece. Se acepta.
+- Open MPI agrega a stderr un aviso de unas 15 líneas (`MPI_ABORT was invoked…`). Las pruebas revisan el código de salida y que el mensaje aparezca, no el stderr completo, y ninguna lee stdout, donde Open MPI a veces agrega `\x1b[0m`.
+
+**Calentar la caché de Numba.**
+
+| Corrida (N = 500) | Tiempo de pared |
+| --- | --- |
+| Caché vacía, `mpirun -n 4` (3 veces) | 7,0–7,9 s: los 4 procesos compilan a la vez |
+| La misma, repetida | 0,7–1,0 s |
+| Caché vacía, con un solo proceso | 5,2 s |
+| Después, `mpirun -n 4` | 0,8 s |
+
+- En las tres corridas en frío nada falló ni se corrompió: los mismos resultados y los mismos archivos de caché. Tres corridas no prueban que no haya una carrera, así que la caché **se calienta siempre con un solo proceso antes de `mpirun`**: en el envoltorio, en cada corrida (≈ 0,4 s con la caché caliente, fuera de lo que se mide; Numba invalida la caché cuando cambia un archivo fuente), y en el ayudante de pytest, una vez por sesión.
+- `python -m gravitree.versiones.v2_mpi.calentar` **llama** con datos pequeños a toda función de Numba que corre en un proceso de v2, porque Numba compila en la primera llamada y por tipos: las del motor (`caja_ajustada`, `caja_raiz`, `claves_morton`, `permutar`, `arbol_construir`, `celdas_para_caja`, `acc_indices`), las de `simulacion` (`cinetica`, `potencial_directa`, `potencial_bh`, el `arbol_construir` de (h), `kick` y `drift`), y cada variante de tipos que se use (por ejemplo, `interacciones` como `None` o como arreglo, en `acc_indices` y en `acc_rango` si se usa).
+- Prueba MPI13: con `NUMBA_CACHE_DIR` en `tmp_path`, después de calentar, una corrida de v2 no escribe ningún `.nbi` ni `.nbc` nuevo.
+
+**Pruebas previstas.**
+
+- **Sin MPI:**
+  - F8: `acc_indices`, en Python y en C.
+  - E7: la condición de (d).
+  - MPI0: `caja_raiz` de los 2 extremos es igual a `caja_raiz` de todas.
+  - MPI-B: la bisección con p procesos simulados.
+  - S8: la energía después de un `reunir` que cambia n, en Python y en C.
+  - S9: `escribe=False`.
+- **Con `mpirun`** (desde pytest con `subprocess`, sin importar `mpi4py.MPI` en el proceso de pytest, con timeout; se saltan con el motivo si falta `mpirun` o `mpi4py`):
+  - MPI1: con `-n 1`, el `--dump-acc` y la energía son iguales byte a byte a los de la secuencial de Python.
+  - MPI2: θ = 0 con n ∈ {1, 2, 4}, máximo < 10⁻¹⁰ contra `acc_directa`.
+  - MPI3: θ = 0,5, la mediana y el p99 ≤ 1,1 veces los de la secuencial.
+  - MPI4: con las filas del archivo mezcladas, `--dump-acc` sigue en el orden del archivo.
+  - MPI5: energía; con N = 6000, la fila del paso 0 es igual bit a bit a la de la secuencial.
+  - MPI6: código 2 para `-p` y `--particion`.
+  - MPI7: `--medir-bytes`.
+  - MPI8: `iniciar` y `cerrar` repetidos.
+  - MPI9: N < p da código 1; partículas repetidas repartidas; determinismo.
+  - MPI10: `ordenar` igual al de la secuencial, con cuentas exactas.
+  - MPI11: `comunicacion` > 0, y las filas de tiempos una sola vez, con N global y p = `size`.
+  - MPI12: después de `reunir`, cada llamada del `Motor` vuelve a `[:n0]`, con un orden de llamadas distinto al de `simulacion`.
+  - MPI13: calentar.
+- **Matriz:** `tools/matriz_verificacion.sh mpi build/py/gravitree_mpi -r build/py/gravitree_secuencial -p "1 2 4" -c esencial`. La opción nueva `-c esencial` aplica el criterio de v2 de `PLAN_DESARROLLO.md`, sección 8:
+  - p = 1: bit a bit con la referencia;
+  - p > 1: con θ = 0, el máximo contra la suma directa; con θ > 0, la mediana y el p99 contra la suma directa ≤ 1,1 veces los de la referencia;
+  - la diferencia de energía con la referencia es informativa.
+
+**Lo que falta medir.**
+
+- \|LET\|/N_remoto con N = 200 000: solo se midió con N = 20 000 (E3: promedio 0,34 en C y 0,39 en Python, máximo 1,00).
+- Cuántas partículas migran por paso después del primero.
+- Las interacciones por partícula local en el árbol combinado frente al árbol global, y si el error cumple el 1,1 (E7).
+- El speedup en el PC2. En este Mac, desde p = 3 los procesos caen en núcleos de eficiencia, y la asignación de procesos a núcleos que hace Open MPI por defecto también puede influir.
 
 ### Plan de paralelización de v3 y v4
 
