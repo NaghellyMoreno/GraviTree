@@ -523,6 +523,6 @@ const Motor motor_pthreads = {
     .aceleraciones = pth_aceleraciones,
     .kick = pth_kick,
     .drift = pth_drift,
-    .reunir = NULL, /* solo MPI */
+    .reunir = NULL, /* solo MPI y CUDA */
     .cerrar = pth_cerrar,
 };

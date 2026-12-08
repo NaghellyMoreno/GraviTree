@@ -18,4 +18,7 @@ extern const Motor motor_openmp;
 /* c/src/versiones/v4_pthreads.c (se compila con $(CC) -pthread) */
 extern const Motor motor_pthreads;
 
+/* cuda/motor_cuda.cuh (se compila con nvcc, en el notebook de Colab) */
+extern const Motor motor_cuda;
+
 #endif /* GRAVITREE_VERSIONES_H */

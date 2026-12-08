@@ -418,6 +418,6 @@ const Motor motor_openmp = {
     .aceleraciones = v3_aceleraciones,
     .kick = v3_kick,
     .drift = v3_drift,
-    .reunir = NULL, /* solo MPI */
+    .reunir = NULL, /* solo MPI y CUDA */
     .cerrar = v3_cerrar,
 };

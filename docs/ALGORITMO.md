@@ -89,9 +89,10 @@ python tools/verifica.py --input IC --acc ACC.bin --eps 0.01 --theta 0.5 [--ener
 | `construir_arbol` | `construccion` |
 | `aceleraciones` | `recorrido` |
 | `kick` y `drift` (se suman) | `integracion` |
-| `reunir` (solo MPI) y toda comunicación interna registrada con `medicion_sumar` | `comunicacion` |
+| `reunir` (MPI y CUDA) y toda comunicación interna registrada con `medicion_sumar` | `comunicacion` |
 
-- **Comunicación interna.** Si una versión se comunica dentro de una llamada (en MPI, los `Alltoallv` de `ordenar` y de `aceleraciones`), registra ese tiempo con `medicion_sumar(fase, segundos)`. `simulacion` lo resta de la fase que lo contiene. Así `comunicacion` es toda la comunicación de MPI, y `orden`, `construccion` y `recorrido` son solo cálculo.
+- **Comunicación interna.** Si una versión se comunica dentro de una llamada (en MPI, los `Alltoallv` de `ordenar` y de `aceleraciones`; en CUDA, la subida de las partículas a la GPU en el primer `ordenar`), registra ese tiempo con `medicion_sumar(fase, segundos)`. `simulacion` lo resta de la fase que lo contiene. Así `comunicacion` es toda la comunicación de MPI y todo el PCIe de CUDA, y `orden`, `construccion` y `recorrido` son solo cálculo.
+- **CUDA: los datos viven en la GPU.** Se suben una vez y `reunir` los baja antes de `--dump-acc`, antes de cada fila de `--energy` y al final; dentro de un paso no se copia nada. Como un lanzamiento de kernel vuelve antes de que la GPU termine, cada función del `Motor` espera a la GPU antes de volver, para que el reloj de `simulacion` mida la fase correcta.
 - **La energía no se cronometra.** El cálculo de la energía de `--energy` y el `reunir` que necesita no entran en ninguna fase, y tampoco el `--dump-acc` del paso 0. Las mediciones de escalado se corren **sin `--energy`**.
 
 ## El algoritmo base
