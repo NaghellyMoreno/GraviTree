@@ -14,9 +14,11 @@ import numpy as np
 import pytest
 from conftest import GOLDEN
 
+from gravitree.adaptadores.io_texto import leer_particulas
 from gravitree.aplicacion.medicion import (
     FASE_CANTIDAD,
     FASE_COMUNICACION,
+    FASE_INTEGRACION,
     FASE_RECORRIDO,
     medicion_reloj,
     medicion_sumar,
@@ -27,6 +29,7 @@ from gravitree.aplicacion.simulacion import simulacion_ejecutar
 from gravitree.dominio.caja import caja_raiz
 from gravitree.dominio.fuerzas import acc_directa
 from gravitree.dominio.integrador import drift, kick
+from gravitree.versiones.secuencial import MotorSecuencial
 
 IO_ERR_ESCRIBIR = -4  # el código que devolvería io; simulacion lo devuelve tal cual
 
@@ -267,3 +270,53 @@ def test_s5_cierra_con_excepcion():
     with pytest.raises(RuntimeError):
         simulacion_ejecutar(motor, parametros(3, 0.5), ps, mem)
     assert motor.bitacora.endswith("x")
+
+
+# ---- S1 a S3: con el Motor secuencial ----
+
+
+def test_s1_dump_del_paso_0_contra_directa():
+    ps = leer_particulas(str(GOLDEN))
+    par = parametros(0, 0.0)
+    # La referencia se suma en el orden del archivo, sin árbol.
+    ref = np.zeros((ps.n, 3))
+    acc_directa(ps.pos, ps.m, 0, ps.n, par.eps, ref)
+    mem = Memoria(ps.n, energia=False, tiempo=False)
+    assert simulacion_ejecutar(MotorSecuencial(), par, ps, mem) == 0
+    assert mem.llamadas_acc == 1
+    err = np.linalg.norm(mem.acc - ref, axis=1) / np.linalg.norm(ref, axis=1)
+    peor = np.inf if np.any(np.isnan(err)) else float(err.max())
+    print(f"S1: máximo error relativo {peor:.3e}")
+    assert peor <= 1e-12
+
+
+def test_s2_conservacion_de_la_energia():
+    ps = leer_particulas(str(GOLDEN))
+    par = parametros(100, 0.5)
+    mem = Memoria(ps.n, acc=False, tiempo=False)
+    assert simulacion_ejecutar(MotorSecuencial(), par, ps, mem) == 0
+    assert [fila[0] for fila in mem.energia] == list(range(101))
+    total = np.array([k + w for _, k, w, _ in mem.energia])
+    peor = float(np.max(np.abs((total - total[0]) / total[0])))
+    print(f"S2: E0 = {total[0]:.10f}, E100 = {total[-1]:.10f}, máx |ΔE/E0| = {peor:.3e}")
+    assert mem.energia[0][1] == 0.0, "el paso 0 está en reposo"
+    # Sin esto, un motor que no calcula aceleraciones pasaría: nada se mueve y la energía
+    # queda constante. A t = 0,1 las partículas ya cayeron un poco.
+    assert mem.energia[-1][1] > 0.0 and mem.energia[-1][2] < mem.energia[0][2]
+    assert peor < 1e-3
+
+
+def test_s3_filas_de_tiempos():
+    ps = leer_particulas(str(GOLDEN))
+    par = parametros(3, 0.5)
+    mem = Memoria(ps.n, acc=False, energia=False)
+    assert simulacion_ejecutar(MotorSecuencial(), par, ps, mem) == 0
+    nombres = ["orden", "construccion", "recorrido", "integracion", "comunicacion"]
+    assert len(mem.tiempos) == (par.steps + 1) * FASE_CANTIDAD
+    for k, (paso, fase, segundos) in enumerate(mem.tiempos):
+        assert paso == k // FASE_CANTIDAD and fase == nombres[k % FASE_CANTIDAD]
+        assert segundos >= 0.0
+        if k % FASE_CANTIDAD == FASE_COMUNICACION:
+            assert segundos == 0.0, "comunicacion = 0 en la secuencial"
+    assert mem.tiempos[FASE_INTEGRACION][2] == 0.0, "paso 0: no hay kick"
+    assert mem.tiempos[FASE_CANTIDAD + FASE_RECORRIDO][2] > 0.0
