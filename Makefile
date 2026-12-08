@@ -60,7 +60,7 @@ else
 	@set -e; for t in $(PRUEBAS_C); do \
 		bin=$(BUILD)/test/$$(basename $$t .c); \
 		echo "CC $$t"; \
-		$(CC) $(CPPFLAGS) $(CFLAGS) $$t $(APOYO_C) $(FUENTES_C) -o $$bin $(LDLIBS); \
+		$(CC) $(CPPFLAGS) $(CFLAGS) $$t $(APOYO_C) $(FUENTES_C) $(VERSIONES_C) -o $$bin $(LDLIBS); \
 		./$$bin; \
 	done
 endif
