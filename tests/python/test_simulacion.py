@@ -18,8 +18,11 @@ from gravitree.adaptadores.io_texto import leer_particulas
 from gravitree.aplicacion.medicion import (
     FASE_CANTIDAD,
     FASE_COMUNICACION,
+    FASE_CONSTRUCCION,
     FASE_INTEGRACION,
+    FASE_ORDEN,
     FASE_RECORRIDO,
+    medicion_nombre,
     medicion_reloj,
     medicion_sumar,
 )
@@ -157,6 +160,52 @@ def test_s4_comunicacion_interna():
         print(f"S4: paso {paso}: comunicacion {com:.6f}, recorrido {rec:.6f} (≥ {esperado:.6f})")
         assert abs(com - COMUNICACION_FALSA) <= 1e-12
         assert esperado <= rec <= esperado + 0.01
+
+
+# S4b: la resta vale en toda llamada, no solo en aceleraciones. v1 registra comunicación
+# dentro de ordenar (copia de partículas) y de construir_arbol (publicación del árbol).
+COM_ORDEN = 0.05
+COM_CONSTRUCCION = 0.07
+
+
+class MotorComunicaEnTodas(MotorDirecto):
+    """Declara comunicación dentro de ordenar y de construir_arbol, y espera un poco más
+    que eso para que la fase quede con un resto positivo. Guarda las duraciones."""
+
+    nombre = "falso"
+
+    def __init__(self):
+        self.duraciones = {"orden": [], "construccion": []}
+
+    def _esperar(self, fase, segundos):
+        t0 = medicion_reloj()
+        while medicion_reloj() - t0 < segundos + 0.02:
+            time.sleep(0.001)
+        medicion_sumar(FASE_COMUNICACION, segundos)
+        self.duraciones[fase].append(medicion_reloj() - t0)
+
+    def ordenar(self, ps):
+        super().ordenar(ps)
+        self._esperar("orden", COM_ORDEN)
+
+    def construir_arbol(self, ps, arbol):
+        self._esperar("construccion", COM_CONSTRUCCION)
+        return arbol
+
+
+def test_s4b_comunicacion_en_ordenar_y_construir():
+    ps = leer_golden()
+    motor = MotorComunicaEnTodas()
+    par = parametros(1, 0.5)
+    mem = Memoria(ps.n, acc=False, energia=False)
+    assert simulacion_ejecutar(motor, par, ps, mem) == 0
+    for paso in range(par.steps + 1):
+        filas = mem.tiempos[paso * FASE_CANTIDAD : (paso + 1) * FASE_CANTIDAD]
+        assert abs(filas[FASE_COMUNICACION][2] - (COM_ORDEN + COM_CONSTRUCCION)) <= 1e-12
+        for fase, com in ((FASE_ORDEN, COM_ORDEN), (FASE_CONSTRUCCION, COM_CONSTRUCCION)):
+            nombre = medicion_nombre(fase)
+            esperado = motor.duraciones[nombre][paso] - com
+            assert esperado <= filas[fase][2] <= esperado + 0.01, f"paso {paso}: {nombre}"
 
 
 # ---- S5: reunir y la secuencia de llamadas ----

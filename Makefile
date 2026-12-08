@@ -1,5 +1,5 @@
 # GraviTree · Makefile
-# Objetivos: make test | make test-web | make test-v4 | make tsan-v4 | make secuencial | make openmp | make pthreads | make claves | make contar | make bench | make web | make clean
+# Objetivos: make test | make py | make test-web | make test-v4 | make tsan-v4 | make secuencial | make openmp | make pthreads | make claves | make contar | make bench | make web | make clean
 SISTEMA := $(shell uname -s)
 
 # make ya define CC=cc; solo se cambia si nadie lo pasó desde afuera.
@@ -50,7 +50,7 @@ PTHREADS := $(BUILD)/pthreads/gravitree_pthreads
 TSANFLAGS := -fsanitize=thread -g -O1
 TSAN_V4 := $(BUILD)/pthreads-tsan/gravitree_pthreads
 
-.PHONY: test test-c compilar-c test-v3 test-v4 tsan-v4 test-python test-web secuencial openmp pthreads claves contar bench web clean
+.PHONY: py test test-c compilar-c test-v3 test-v4 tsan-v4 test-python test-web secuencial openmp pthreads claves contar bench web clean
 test: test-c test-v3 test-v4 test-python test-web
 
 # Regla: no se mezclan .o de compiladores distintos. Cada compilador tiene
@@ -179,6 +179,19 @@ contar: $(BUILD)/cc/contar_arbol
 $(BUILD)/cc/contar_arbol: c/herramientas/contar_arbol.c $(FUENTES_C) $(ENCABEZADOS)
 	@mkdir -p $(BUILD)/cc
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(MEDIR) $(filter %.c,$^) -o $@ $(LDLIBS)
+
+# Envoltorios de una línea para las versiones de Python, para las herramientas que
+# piden un ejecutable (tools/matriz_verificacion.sh): build/py/gravitree_secuencial y
+# build/py/gravitree_multiprocessing. Corren python -m con python/ en PYTHONPATH, desde
+# cualquier carpeta, con el python del entorno activo.
+PY_VERSIONES := secuencial:secuencial multiprocessing:v1_multiprocessing
+py:
+	@mkdir -p $(BUILD)/py
+	@for par in $(PY_VERSIONES); do \
+		bin=$(BUILD)/py/gravitree_$${par%%:*}; \
+		printf '#!/bin/sh\nraiz=$$(cd "$$(dirname "$$0")/../.." && pwd)\nPYTHONPATH="$$raiz/python" exec $(PYTHON) -m gravitree.versiones.%s "$$@"\n' $${par#*:} > $$bin; \
+		chmod +x $$bin; echo "py: $$bin"; \
+	done
 
 bench:
 	@echo "bench: pendiente (se define cuando existan las versiones)"

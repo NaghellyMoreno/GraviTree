@@ -312,6 +312,6 @@ Medido con N = 2 000 (`resultados/verificacion_openmp.csv` y `verificacion_pthre
 - **v2 MPI:** cada proceso usa su árbol local y el árbol esencial, no el global, así que la aceptación de celdas no es la misma que en la secuencial. Con θ > 0 se compara como en la prueba E2 del dominio: la mediana y el p99 del error frente a la suma directa tienen que ser ≤ 1,1× los de la secuencial. Con θ = 0, el error máximo frente a la suma directa tiene que ser < 10⁻¹⁰.
 - **v5 CUDA:** con θ = 0, < 10⁻⁵, por usar `float`. Su comparación con la secuencial se fija cuando se mida.
 
-La matriz de v1 y v2 será su verificación cuando existan.
+**v1:** su matriz (`resultados/verificacion_multiprocessing.csv`, p ∈ {1, 2, 4, 6} y las tres estrategias, con la secuencial de Python como referencia) da 423 filas que pasan, 0 que fallan y 315 informativas, con diferencia 0 frente a la secuencial en todas (detalle en `ALGORITMO.md`, «Plan de paralelización de v1»). La de v2 será su verificación cuando exista.
 
 **Dominio en C frente a dominio en Python:** coincidencia casi a precisión de máquina.

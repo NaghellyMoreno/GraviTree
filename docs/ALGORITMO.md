@@ -41,7 +41,7 @@ En Plummer se descarta el 1 % exterior de la masa. El archivo golden es `tests/g
 
 | Opción | Versión | Valores | Por defecto |
 | --- | --- | --- | --- |
-| `--estrategia` | v1 multiprocessing | `compartida`, `local`, `mensajes` | `compartida` (provisional: se fija con las mediciones) |
+| `--estrategia` | v1 multiprocessing | `compartida`, `local`, `mensajes` | `compartida` (elegida con las mediciones de «Plan de paralelización de v1») |
 | `--particion` | v2 MPI | `conteo`, `costo` | `conteo` (pasa a `costo` cuando exista) |
 | `--schedule` | v3 OpenMP | `static`, `dynamic` | `dynamic` |
 | `--chunk` | v3 OpenMP y v4 pthreads | entero > 0 | `64` |
@@ -138,7 +138,7 @@ La base se escribe **dos veces con los mismos nombres y la misma estructura**: e
    | Ordenar | `void ordenar_por_clave(const uint64_t *claves, int n, int *perm)` | `ordenar_por_clave(claves) -> perm` (`np.argsort(kind="stable")`) |
    | Permutar | `void permutar(const double *origen, const int *perm, int desde, int hasta, double *destino)` | `permutar(origen, perm, desde, hasta, destino)`; `origen` puede ser de N o N×3 (copia la fila) |
    | Radix | `radix_histograma`, `radix_dispersar` | sin traducción: solo los usan OpenMP y pthreads |
-   - `ordenar_por_clave(claves)`: con `qsort` (en Python, `argsort`). **Solo la usa la versión secuencial.**
+   - `ordenar_por_clave(claves)`: con `qsort` (en Python, `argsort`). **Solo la usan la versión secuencial y el proceso principal de v1**, que ordena con un `MotorSecuencial` interno (ver «Plan de paralelización de v1»).
      - Reserva memoria (`malloc` de los pares clave–índice) en cada llamada, así que la secuencial hace un `malloc` por paso al ordenar. Se acepta porque solo la usa la secuencial; las versiones paralelas ordenan con el radix por rangos, sobre buffers que reservan ellas.
    - Radix sort por rango, para las versiones paralelas: 8 pasadas de 8 bits sobre la clave de 63 bits, del dígito menos significativo al más significativo. Cada pasada tiene dos funciones:
      - `radix_histograma(claves, desplazamiento, desde, hasta, hist)`: cuenta en `hist[256]` cuántas claves del trozo `[desde, hasta)` tienen cada valor del dígito `(clave >> desplazamiento) & 0xFF`. Un histograma por trozo.
@@ -348,6 +348,95 @@ La base se escribe **dos veces con los mismos nombres y la misma estructura**: e
 | v5 CUDA | `base_c` traducido | Cada función de rango pasa a ser un kernel; `thrust::sort_by_key` para ordenar | Árbol plano, ordenado, recorrido sin recursión |
 
 OpenMP y pthreads frente a frente son una ventaja para el informe: el mismo núcleo en C, uno con directivas y otro con hilos explícitos. Permiten comparar el costo de programar cada uno y si el balance automático de `schedule(dynamic)` le gana a una cola de trabajo hecha a mano.
+
+### Plan de paralelización de v1
+
+v1 reparte entre procesos solo `acc_rango`, que es el 97 % del paso. `ordenar` y `construir_arbol` se quedan en el principal: es la fracción secuencial de v1, medida más abajo. Archivos en `python/gravitree/versiones/v1_multiprocessing/`: `motor.py` (`MotorMultiprocessing`), `trabajador.py` (las tareas de los hijos), `bloques.py` (los bloques de `SharedMemory`) y `__main__.py` (`python -m gravitree.versiones.v1_multiprocessing`, o `build/py/gravitree_multiprocessing` con `make py`).
+
+- **Procesos.** `iniciar` crea un `Pool(p)` con el contexto `spawn` (el mismo en macOS y Linux), y `cerrar` lo termina. Los p hijos calculan y **el principal solo coordina**: reparte las tareas y espera. En v4, en cambio, el principal es el hilo 0 y trabaja como los demás. Así, con p = 1, v1 mide lo que cuesta cada estrategia frente a la secuencial.
+- **Lo secuencial.** El principal delega `ordenar`, `construir_arbol`, `kick` y `drift` en un `MotorSecuencial` interno, que es el mismo código ya probado y no una copia. Por eso v1 usa `ordenar_por_clave` (`argsort`) y no el radix, que no se traduce a Python. `kick` y `drift` son O(N) y pesan a lo sumo el 0,3 % del paso.
+- **Reparto de `aceleraciones`.** Hay K = `TROZOS_POR_PROCESO` · p trozos contiguos en orden Morton, con `TROZOS_POR_PROCESO = 8`. Se reparten con `Pool.map(…, chunksize=1)`: un hijo que termina toma el trozo siguiente. Con un trozo por proceso, el que cae en la parte densa (cúmulos, concentrado) marcaría el tiempo de todos; con 8, el desbalance queda acotado a un trozo de unas N/(8p) partículas. Más trozos casi no balancean más, y cada uno cuesta un mensaje de ida y vuelta al `Pool`.
+- **Estado de los hijos.** Cada hijo tiene un único diccionario privado, `_estado` en `trabajador.py`, que llena el `initializer` del `Pool`: θ, ε, la barrera, los bloques adjuntos y su árbol o su último mensaje. Es el equivalente del `static` privado de C.
+
+**Qué hace cada estrategia en cada fase.** Los tamaños son con N = 200 000: el árbol tiene unos 294 000 nodos de 72 B (unos 21 MB), `pos` y `m` ocupan 6,4 MB, `claves` 1,6 MB y `acc` 4,8 MB.
+
+| Fase | `compartida` | `local` | `mensajes` |
+| --- | --- | --- | --- |
+| `ordenar` | Principal: la secuencial. Después copia `pos` y `m` a sus bloques (6,4 MB) | Igual, y además copia `claves` (8 MB en total) | Principal: la secuencial. No copia nada |
+| `construir_arbol` | Principal: `arbol_construir`. Publica `enteros[:, :n_nodos]` y `reales[:, :n_nodos]` en dos bloques (21 MB, copia local) | Principal y cada hijo **a la vez**: el principal construye el suyo, que el puerto devuelve y `potencial_bh` usa; cada hijo reconstruye el suyo desde los bloques. Se manda una tarea por hijo con `(descriptores, caja)` | Principal: `arbol_construir`. Nada a los hijos |
+| `aceleraciones` | Hijos: `acc_rango` por trozos, con el árbol y las partículas de los bloques; cada uno escribe sus filas en el bloque `acc`. El principal copia `acc` a `ps.acc` | Igual, con el árbol propio de cada hijo | El principal serializa con pickle el árbol, `pos` y `m` (27 MB) y manda una copia a cada hijo. Después los trozos, que llevan solo `(desde, hasta)`; los hijos devuelven sus filas de `acc` y el principal las escribe en `ps.acc` |
+| `kick`, `drift` | Principal, sobre todo el rango | Igual | Igual |
+
+- **Barrera.** En `local` (la reconstrucción) y en `mensajes` (la recepción), el principal manda p tareas a la vez, y cada una espera en una `Barrier(p)` al terminar. Así ningún hijo puede tomar dos, y cada hijo reconstruye o recibe exactamente una vez por paso. La barrera tiene un timeout, `BARRERA_SEGUNDOS = 60`: un paso con N = 200 000 y p = 1 tarda unos 2 s, así que solo se alcanza si un hijo murió o se colgó. Entonces los demás fallan con `BrokenBarrierError` en vez de esperar para siempre. Si una tarea falla antes de llegar, rompe la barrera (`abort`) para que los demás no esperen.
+- **Bloques sin fugas.**
+  - Cada bloque tiene un nombre lógico (`pos`, `m`, `claves`, `acc`, `enteros` y `reales`). Si no alcanza, se reemplaza por uno de max(necesario, 2·actual) bytes y **el viejo se cierra y se libera (`close` y `unlink`) en ese momento**.
+  - Los hijos ven el nombre nuevo en el descriptor, cierran el viejo y se adjuntan al nuevo.
+  - `cerrar` termina el `Pool` y hace `close` y `unlink` de todos los bloques. `simulacion` llama a `cerrar` en un `finally`, y si `iniciar` falla a mitad, libera lo que alcanzó a crear.
+  - Con `--estrategia` inválida, `iniciar` termina con código 2 (`MAIN_ERR_PARAMETROS`) antes de crear nada.
+- **`comunicacion`.** El principal registra con `medicion_sumar(FASE_COMUNICACION)` lo que él mismo mide: la copia de partículas a los bloques (dentro de `ordenar`), la publicación del árbol (dentro de `construir_arbol`), el pickle del mensaje y la copia de `acc` de vuelta (dentro de `aceleraciones`). `simulacion` lo resta de la fase que lo contiene; S4b, en `test_simulacion.py`, prueba que la resta vale en `ordenar` y en `construir_arbol`. Lo que el principal no ve queda en la fase de la llamada: el envío por el pipe del `Pool`, la deserialización en los hijos y la espera de la barrera.
+- **Pruebas** (`tests/python/test_v1_multiprocessing.py`, contra el `MotorSecuencial` de Python):
+  - MP1 a MP3: con p de 1 a 4, cada estrategia y θ ∈ {0; 0,5}, `ordenar`, `perm` compuesta en dos pasos y dos pasos completos desde `arbol_crear(1)`, para que el árbol crezca. Todo sale **bit a bit**, también con θ = 0,5, porque el árbol es el de la secuencial y cada partícula se calcula igual.
+  - MP4: `--estrategia` inválida termina con código 2.
+  - MP5: ciclos `iniciar`/`cerrar` con p = 2, 3 y 1, sin hijos ni bloques huérfanos.
+  - MP6: `compartida` con crecimiento, donde los bloques viejos ya no existen en ese momento.
+  - MP7: `local` y `mensajes` con un hijo detenido con `SIGSTOP` y la barrera de 2 s: la corrida falla en vez de colgarse.
+  - MP8: `comunicacion` > 0 en cada paso.
+  - MP9: el ejecutable con `-p 3` da el mismo `--dump-acc` y la misma energía que la secuencial de Python, byte a byte.
+- **Matriz.** `tools/matriz_verificacion.sh multiprocessing build/py/gravitree_multiprocessing -r build/py/gravitree_secuencial -p "1 2 4 6" -v "--estrategia compartida" -v "--estrategia local" -v "--estrategia mensajes"`, con la secuencial de Python como referencia. La de C no sirve: por la FMA de clang en arm64 difiere en el último bit. Resultado: 423 filas pasan, 0 fallan y 315 son informativas (`resultados/verificacion_multiprocessing.csv`). La diferencia con la secuencial es 0 en todas, también el p99 y el máximo con θ > 0 y p > 1.
+
+**Decisión de estrategia.**
+- Mac Apple A18 Pro (`mac-karen` en `resultados/equipos.csv`), con 2 núcleos de rendimiento y 4 de eficiencia.
+- Uniforme, θ = 0,5, 10 pasos, sin `--energy`.
+- Segundos de los pasos 1 a 10, de la repetición mediana de 3.
+- Speedup frente a la secuencial de Python con el mismo N.
+- Registro y comando en `resultados/medicion_v1/` (`python tools/medir_v1.py --equipo mac-karen --reps 3`).
+
+**Esta medición es indicativa:** desde p = 3 los procesos caen en núcleos de eficiencia, más lentos, así que el speedup no mide solo a v1. La oficial va en el PC2, con el mismo comando y su etiqueta en `--equipo`.
+
+| N | Estrategia | p | `orden` | `construccion` | `recorrido` | `integracion` | `comunicacion` | Total | Speedup |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 20 000 | secuencial | 1 | 0,034 | 0,016 | 0,940 | 0,003 | 0 | 0,994 | 1,00 |
+| 20 000 | compartida | 1 | 0,034 | 0,016 | 0,952 | 0,003 | 0,001 | 1,006 | 0,99 |
+| 20 000 | compartida | 2 | 0,037 | 0,016 | 0,528 | 0,003 | 0,001 | 0,586 | 1,70 |
+| 20 000 | compartida | 4 | 0,038 | 0,017 | 0,378 | 0,003 | 0,001 | 0,437 | 2,27 |
+| 20 000 | compartida | 6 | 0,041 | 0,020 | 0,329 | 0,004 | 0,002 | 0,395 | **2,51** |
+| 20 000 | local | 1 | 0,032 | 0,039 | 1,108 | 0,003 | 0,001 | 1,183 | 0,84 |
+| 20 000 | local | 2 | 0,039 | 0,049 | 0,620 | 0,003 | 0,001 | 0,713 | 1,39 |
+| 20 000 | local | 4 | 0,041 | 0,060 | 0,417 | 0,003 | 0,001 | 0,522 | 1,90 |
+| 20 000 | local | 6 | 0,042 | 0,073 | 0,322 | 0,004 | 0,001 | 0,441 | 2,25 |
+| 20 000 | mensajes | 1 | 0,035 | 0,017 | 1,028 | 0,003 | 0,004 | 1,086 | 0,91 |
+| 20 000 | mensajes | 2 | 0,040 | 0,018 | 0,699 | 0,003 | 0,004 | 0,765 | 1,30 |
+| 20 000 | mensajes | 4 | 0,042 | 0,021 | 0,576 | 0,004 | 0,005 | 0,648 | 1,53 |
+| 20 000 | mensajes | 6 | 0,041 | 0,051 | 0,870 | 0,004 | 0,008 | 0,973 | 1,02 |
+| 200 000 | secuencial | 1 | 0,336 | 0,171 | 14,48 | 0,008 | 0 | 14,99 | 1,00 |
+| 200 000 | compartida | 1 | 0,335 | 0,172 | 14,70 | 0,010 | 0,015 | 15,23 | 0,98 |
+| 200 000 | compartida | 2 | 0,345 | 0,177 | 9,97 | 0,012 | 0,016 | 10,52 | 1,42 |
+| 200 000 | compartida | 4 | 0,412 | 0,206 | 6,87 | 0,014 | 0,016 | 7,52 | 1,99 |
+| 200 000 | compartida | 6 | 0,435 | 0,215 | 5,60 | 0,016 | 0,017 | 6,28 | 2,39 |
+| 200 000 | local | 1 | 0,332 | 0,376 | 16,19 | 0,017 | 0,013 | 16,92 | 0,89 |
+| 200 000 | local | 2 | 0,342 | 0,366 | 10,21 | 0,013 | 0,007 | 10,94 | 1,37 |
+| 200 000 | local | 4 | 0,356 | 0,435 | 6,60 | 0,013 | 0,007 | 7,41 | 2,02 |
+| 200 000 | local | 6 | 0,391 | 0,536 | 5,09 | 0,015 | 0,008 | 6,03 | **2,48** |
+| 200 000 | mensajes | 1 | 0,336 | 0,171 | 15,27 | 0,008 | 0,037 | 15,83 | 0,95 |
+| 200 000 | mensajes | 6 | 0,364 | 0,175 | 7,34 | 0,013 | 0,043 | 7,94 | 1,89 |
+
+Speedup con p = 6 en las dos corridas del Mac (la primera, a las 11:09; la de la tabla, a las 12:28):
+
+| N | Corrida | `compartida` | `local` | `mensajes` |
+| --- | --- | --- | --- | --- |
+| 20 000 | 1.ª | **2,17** | 1,91 | 1,44 |
+| 20 000 | 2.ª | **2,51** | 2,25 | 1,02 |
+| 200 000 | 1.ª | **2,34** | 2,15 | 1,75 |
+| 200 000 | 2.ª | 2,39 | **2,48** | 1,89 |
+
+- **Por defecto: `compartida`**, por tres razones:
+  1. Con N = 20 000 es la más rápida en todo p, en las dos corridas.
+  2. Con N = 200 000 la diferencia con `local` es de 3–4 % y cambia de signo entre corridas (2,34 contra 2,15 en la primera y 2,39 contra 2,48 en la segunda, con p = 6), así que está dentro del ruido de este Mac.
+  3. `local` construye p + 1 árboles por paso: (p + 1) × 21 MB y el mismo trabajo repetido. Es un costo que crece con p y que empeora cuando p + 1 pasa del número de núcleos. `compartida` construye uno solo, y todo lo que copia el principal (partículas, árbol y `acc`) cuesta menos de 2 ms por paso con N = 200 000, el 0,3 % del paso con p = 6.
+- **`local`.** Su `construccion` pasa de 0,38 s (p = 1) a 0,54 s (p = 6) con N = 200 000, porque el principal espera la reconstrucción más lenta y p + 1 construcciones a la vez compiten por los núcleos y por el ancho de banda de memoria. Su `recorrido` es algo menor que el de `compartida` con N = 200 000 (5,09 contra 5,60 s con p = 6), y eso compensó la construcción en la segunda corrida, pero no en la primera.
+- **`mensajes` es la peor y deja de escalar.** Lo que mide el principal, el pickle y la copia de `acc`, es poco: unos 4 ms por paso con N = 200 000. Lo caro es lo que no ve el principal: enviar 27 MB a cada hijo por el pipe del `Pool`, de uno en uno, y deserializarlos. Eso va en `recorrido`, que con p = 6 suma 1,7 s más que en `compartida` en los 10 pasos. Con N = 20 000 no gana nada entre p = 4 y p = 6 (0,648 contra 0,973 s en esta corrida). Por eso quedó como la estrategia acotada: tiene las mismas pruebas y la misma matriz que las otras dos, pero con N = 200 000 solo se mide con p ∈ {1, 6}.
+- **Fracción secuencial.** `orden` + `construccion` en el principal son ≈ 3 % del paso con N = 200 000 y p = 1 (2,9 % y 3,4 % en dos corridas; ≈ 5 % con N = 20 000). Con p = 6 ya son el 9–10 %, porque `recorrido` se reparte y ellas no. La cota de Amdahl con p = 6 es 1/(0,03 + 0,97/6) ≈ 5,2. Los ≈ 2,4 medidos están lejos de esa cota, sobre todo por los núcleos de eficiencia de este equipo, así que el PC2 dirá cuánto se acerca. Con p = 1 de `compartida`, tener procesos cuesta entre 0 % y 2 % con N = 200 000 y entre 1 % y 8 % con N = 20 000, según la corrida.
+- **La medición del Mac es indicativa:** dos corridas iguales dieron speedups distintos hasta en un 30 % (mensajes, N = 20 000, p = 6: 1,44 y 1,02). La decisión se confirma con `tools/medir_v1.py` en el PC2; si allí `local` gana por más que la variación entre repeticiones, se cambia el valor por defecto.
 
 ### Plan de paralelización de v3 y v4
 

@@ -84,11 +84,15 @@ mkdir -p resultados
 CSV=resultados/verificacion_${VERSION}.csv
 echo "version,distribucion,theta,p,variante,dt,pasos,criterio,valor,limite,resultado" >"$CSV"
 
-declare -A ENTRADA=([uniforme]=tests/golden/ic_2000.txt)
 for d in cumulos concentrado; do
   python tools/genera.py --dist $d -n 2000 --seed 42 --output "$TMP/$d.txt" || exit 2
-  ENTRADA[$d]=$TMP/$d.txt
 done
+
+# Archivo de entrada de una distribución. Función y no arreglo asociativo (declare -A):
+# el /bin/bash de macOS es 3.2 y no los tiene.
+entrada() {
+  if [ "$1" = uniforme ]; then echo tests/golden/ic_2000.txt; else echo "$TMP/$1.txt"; fi
+}
 
 # dt y pasos de la regla 3b para un archivo: dt_máx = ¼·√(ε³/(G·M)).
 regla_dt() {
@@ -133,7 +137,7 @@ EOF
 }
 
 for d in uniforme cumulos concentrado; do
-  ic=${ENTRADA[$d]}
+  ic=$(entrada "$d")
   read -r dt_regla pasos_regla < <(regla_dt "$ic")
   for th in $THETAS; do
     if [ "$th" = 0 ]; then
