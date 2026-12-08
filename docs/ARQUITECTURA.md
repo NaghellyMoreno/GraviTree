@@ -29,10 +29,10 @@ gravitree/
 ├── assets/marca/                    logo y paleta (única fuente)
 ├── docs/                            ALGORITMO.md  ARQUITECTURA.md  PROMPTS.md  informe/
 ├── python/gravitree/
-│   ├── dominio/                     particulas.py  caja.py  morton.py  orden.py  scan.py  prefijas.py  arbol.py  fuerzas.py  esencial.py  energia.py  integrador.py
-│   ├── aplicacion/                  simulacion.py  verificacion.py  medicion.py  motor.py (puerto)
-│   ├── adaptadores/                 io_texto.py  tiempos_csv.py  cli.py
-│   └── versiones/                   secuencial.py  v1_multiprocessing/  v2_mpi/
+│   ├── dominio/                     caja.py  morton.py  orden.py  scan.py  prefijas.py  arbol.py  fuerzas.py  esencial.py  energia.py  integrador.py
+│   ├── aplicacion/                  particulas.py  parametros.py (Parametros, param_extra)  motor.py (puerto)  medicion.py  simulacion.py (puerto Salidas y simulacion_ejecutar)
+│   ├── adaptadores/                 io_texto.py  tiempos_csv.py  cli.py (cli_leer, SalidasArchivo y main_gravitree)
+│   └── versiones/                   secuencial.py (MotorSecuencial y punto de entrada)  v1_multiprocessing/  v2_mpi/
 ├── c/
 │   ├── include/gravitree/           dominio.h (también prefijas, scan, esencial, energia e integrador)  arbol.h  motor.h (puerto)  simulacion.h (puerto Salidas y simulacion_ejecutar)  medicion.h  versiones.h (los Motor de cada versión)  io.h  cli.h (cli_leer y main_gravitree)
 │   ├── src/dominio/                 caja.c  morton.c  orden.c  scan.c  prefijas.c  arbol.c  fuerzas.c  esencial.c  energia.c  integrador.c
@@ -43,7 +43,7 @@ gravitree/
 │   └── tests/                       test_dominio.c  test_parametros.c  test_prefijas.c  test_arbol.c  test_fuerzas.c  test_esencial.c  test_integrador.c  test_energia.c  test_io.c  test_medicion.c  test_versiones.c  test_simulacion.c  test_cli.c  apoyo/ (generadores y estadística, comunes a las pruebas)
 ├── cuda/                            v5: gravitree.cu + GraviTree_CUDA.ipynb (Colab)
 ├── tools/                           genera.py  verifica.py  graficas.py
-├── tests/                           golden/  python/ (pytest por capa; apoyo.py: generadores y estadística, como c/tests/apoyo/)
+├── tests/                           golden/  python/ (pytest por capa; apoyo.py: generadores y estadística, como c/tests/apoyo/; test_contra_c.py: los dos ejecutables secuenciales frente a frente)
 ├── web/                             index.html  resultados.html
 ├── resultados/                      un CSV por versión y equipo
 └── data/                            condiciones iniciales grandes (fuera de git)
@@ -78,12 +78,14 @@ class Motor(Protocol):
 
     def iniciar(self, par: Parametros) -> None: ...
     def ordenar(self, ps: Particulas) -> None: ...
-    def construir_arbol(self, ps: Particulas) -> Arbol: ...
+    def construir_arbol(self, ps: Particulas, arbol: Arbol) -> Arbol: ...
     def aceleraciones(self, arbol: Arbol, ps: Particulas) -> None: ...
     def kick(self, ps: Particulas, dt_medio: float) -> None: ...
     def drift(self, ps: Particulas, dt: float) -> None: ...
     def cerrar(self) -> None: ...
 ```
+
+`construir_arbol` recibe el árbol y lo **devuelve**: en Python el árbol es una tupla que puede ser otra si la memoria creció (`dominio/arbol.py`). `simulacion` lo crea con `arbol_crear(n)` y se queda siempre con el que le devuelven: es su dueña, como en C. Cada versión de Python es una clase (las clases solo están fuera del dominio) y guarda en el objeto lo que en C va en el `static` privado: θ, ε y sus buffers.
 
 **Qué guarda `Particulas` (`c/include/gravitree/dominio.h`).** Además de posiciones, velocidades, masas y aceleraciones, guarda el estado del orden, para que `ordenar` y `construir_arbol` se comuniquen sin argumentos extra:
 
@@ -93,7 +95,7 @@ class Motor(Protocol):
 | `perm` | `ordenar` | `construir_arbol`, salidas | `perm[k]` = índice en el archivo original de la partícula que está en la posición `k`. `ordenar` la compone con la del paso anterior, así que siempre apunta al orden del archivo; `--dump-acc` la usa para deshacer el orden |
 | `caja` | `ordenar` | `construir_arbol` | Cubo raíz de este paso (`caja_raiz`), con el que se calcularon las claves |
 
-En Python, `Particulas` tiene los mismos campos (arreglos de NumPy `claves`, `perm` y la `caja`, que es la tupla `(min_x, min_y, min_z, lado)`).
+En Python, `Particulas` es un `@dataclass` de la capa de aplicación (`aplicacion/particulas.py`), no del dominio, que no tiene clases y recibe los arreglos sueltos: `pos`, `v` y `acc` (N×3), `m`, `claves` (uint64), `perm` (int64) y la `caja`, que es la tupla `(min_x, min_y, min_z, lado)`. `ordenar` reescribe los arreglos en su lugar y nunca los reemplaza, para que en v1 puedan ser vistas de `SharedMemory` (detalle en `docs/ALGORITMO.md`, módulo 1).
 
 **Índices y punteros.** Las funciones del dominio reciben las partículas como parámetro (`const Particulas *ps`); `Arbol` **no guarda punteros** a ellas. Por eso `celda_aceptable(a, ps, nodo, i, theta)` y `acc_particula(a, ps, i, theta, eps, acc, &interacciones)` reciben `ps`. `i`, `inicio` y `cuenta` son índices del arreglo **ordenado por Morton**, y `perm` los traduce al orden original del archivo.
 
@@ -195,6 +197,17 @@ int main(int argc, char **argv) { return main_gravitree(&motor_secuencial, argc,
 ```
 
 `make secuencial` lo compila en `build/cc/gravitree_secuencial`, con `-DNDEBUG`. Las pruebas (`test_simulacion.c`) implementan un `Salidas` falso que guarda en memoria.
+
+**En Python** (`aplicacion/simulacion.py`), `Salidas` es un `Protocol` con los mismos tres miembros, sin `ctx` (el contexto es el propio objeto), cada uno `None` si no se pidió:
+
+```python
+class Salidas(Protocol):
+    guardar_acc: Callable[[Particulas], int] | None                  # --dump-acc, paso 0
+    escribir_energia: Callable[[int, float, float], int] | None     # (paso, cinetica, potencial)
+    escribir_tiempo: Callable[[int, str, float], int] | None        # (paso, fase, segundos)
+```
+
+Lo implementa `SalidasArchivo` (`adaptadores/cli.py`), y `main_gravitree(motor, argv)` es el mismo programa que en C, con los códigos 0/1/2. El punto de entrada de una línea está en `versiones/secuencial.py`: `python -m gravitree.versiones.secuencial`.
 
 ## El paso de tiempo: `simulacion` orquesta el leapfrog
 
