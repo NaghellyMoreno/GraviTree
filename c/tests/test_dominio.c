@@ -74,6 +74,9 @@ static int leer_golden(Particulas *ps) {
   }
   fclose(f);
   ps->n = n;
+  if (n == 0) { /* nada leído: no deja memoria para liberar */
+    particulas_liberar(ps);
+  }
   return n;
 }
 

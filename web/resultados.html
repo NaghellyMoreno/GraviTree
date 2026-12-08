@@ -154,9 +154,9 @@ function sample(){const out=[],P=[1,2,4,6,8,12,16],Ns=[20000,50000,100000,200000
         if(com)out.push({v:name,e:eq,N,p,f:'comunicacion',s:com})}}}}
   return out}
 /* ---------- CSV ---------- */
-function parse(txt){const lines=txt.trim().split(/\r?\n/).filter(l=>l.trim()&&!l.startsWith('#'));if(!lines.length)throw Error('El archivo está vacío.');
+function parse(txt){const lines=txt.trim().split(/\r?\n/).filter(l=>l.trim()&&!l.startsWith('#'));if(!lines.length)throw new Error('El archivo está vacío.');
   const h=lines[0].split(',').map(s=>s.trim().toLowerCase());const ix=n=>h.indexOf(n);
-  for(const need of['version','equipo','n','p','paso','fase','segundos'])if(ix(need)<0)throw Error('Falta la columna "'+need+'".');
+  for(const need of['version','equipo','n','p','paso','fase','segundos'])if(ix(need)<0)throw new Error('Falta la columna "'+need+'".');
   const acc={};
   for(const l of lines.slice(1)){const c=l.split(',').map(s=>s.trim());const key=[c[ix('version')],c[ix('equipo')],+c[ix('n')],+c[ix('p')]||1,c[ix('fase')]].join('|');
     (acc[key]=acc[key]||{sum:0,pasos:new Set()});acc[key].sum+=+c[ix('segundos')]||0;acc[key].pasos.add(c[ix('paso')])}

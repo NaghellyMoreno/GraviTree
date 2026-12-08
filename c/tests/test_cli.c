@@ -269,10 +269,11 @@ static const char *primera_fila(const char *texto) {
 
 static void test_s7(void) {
   printf("S7: %s de punta a punta (golden, --steps 10)\n", BINARIO);
-  const char *base = getenv("TMPDIR");
+  /* Carpeta temporal dentro de build/ (make corre desde la raíz), no en un
+   * directorio público como /tmp. */
+  mkdir("build/tmp", 0700);
   char carpeta[512];
-  snprintf(carpeta, sizeof carpeta, "%s/gravitree_cli_XXXXXX",
-           base != NULL ? base : "/tmp");
+  snprintf(carpeta, sizeof carpeta, "%s", "build/tmp/gravitree_cli_XXXXXX");
   if (mkdtemp(carpeta) == NULL) {
     revisar("crear la carpeta temporal", 0);
     return;

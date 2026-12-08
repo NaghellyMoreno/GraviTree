@@ -2,7 +2,7 @@
  * test_io.c: pruebas de los adaptadores io y tiempos_csv, y del constructor
  * de Particulas del dominio.
  *
- * Los archivos temporales van en una carpeta propia bajo $TMPDIR (o /tmp),
+ * Los archivos temporales van en una carpeta propia bajo build/tmp,
  * que se borra al terminar. Los mensajes de stderr se capturan en un
  * archivo para revisar el número de línea que reporta leer_particulas.
  */
@@ -32,6 +32,8 @@ static void revisar(const char *nombre, int condicion) {
 }
 
 /* ---- archivos temporales ---- */
+
+#define CARPETA_PRUEBAS "build/tmp"
 
 static char carpeta[512];
 
@@ -296,6 +298,10 @@ static void test_ida_vuelta(void) {
   char ruta[600];
   ruta_tmp(ruta, sizeof ruta, "ida_vuelta.txt");
   FILE *f = fopen(ruta, "w");
+  if (f == NULL) {
+    perror(ruta);
+    exit(1);
+  }
   for (int k = 0; k < n * 7; k++) {
     fprintf(f, "%.17g%c", valores[k % total], k % 7 == 6 ? '\n' : ' ');
   }
@@ -510,6 +516,10 @@ static void test_memoria(void) {
   char ruta[600], mensaje[1024];
   ruta_tmp(ruta, sizeof ruta, "a_mitad.txt");
   FILE *f = fopen(ruta, "w");
+  if (f == NULL) {
+    perror(ruta);
+    exit(1);
+  }
   for (int k = 0; k < 1000; k++) {
     fprintf(f, "%d 0 0 0 0 0 0.001\n", k);
   }
@@ -538,10 +548,10 @@ static void test_memoria(void) {
 }
 
 int main(void) {
-  const char *base = getenv("TMPDIR");
-  snprintf(carpeta, sizeof carpeta, "%s/gravitree_io_XXXXXX",
-           base && base[0] ? base : "/tmp");
-  /* TMPDIR en macOS termina en '/': "//" en la ruta es válido. */
+  /* Carpeta temporal dentro de build/ (make corre desde la raíz), no en un
+   * directorio público como /tmp. */
+  mkdir(CARPETA_PRUEBAS, 0700);
+  snprintf(carpeta, sizeof carpeta, "%s/gravitree_io_XXXXXX", CARPETA_PRUEBAS);
   if (mkdtemp(carpeta) == NULL) {
     perror("mkdtemp");
     return 1;

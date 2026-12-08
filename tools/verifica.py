@@ -96,14 +96,14 @@ def errores_relativos(acc, ref):
     """|a − a_ref| / |a_ref| por partícula. Si |a_ref| = 0: 0 si a = a_ref, si no infinito."""
     num = np.linalg.norm(acc - ref, axis=1)
     den = np.linalg.norm(ref, axis=1)
-    err = np.where(num == 0.0, 0.0, np.inf)
+    err = np.where(num <= 0.0, 0.0, np.inf)  # num ≥ 0
     np.divide(num, den, out=err, where=den > 0.0)
     return err
 
 
 def deriva_energia(total):
     """max_t |E_t − E_0| / |E_0|."""
-    if total[0] == 0.0:
+    if not total[0]:  # E_0 exactamente 0
         raise ErrorEntrada("la energía inicial es 0: la deriva relativa no está definida")
     return float(np.max(np.abs(total - total[0])) / abs(total[0]))
 
@@ -113,7 +113,7 @@ def comprobaciones(err, theta, en_float, deriva=None):
     mediana = float(np.median(err))
     p99 = float(np.percentile(err, 99))
     maximo = float(np.max(err))
-    if theta == 0.0:
+    if theta <= 0.0:  # main rechaza θ < 0: esto es θ = 0
         umbral = UMBRAL_EXACTO_FLOAT if en_float else UMBRAL_EXACTO
         filas = [
             ("error relativo: mediana", mediana, None, None),

@@ -44,7 +44,7 @@ def caja_raiz(pos):
     if max_z - min_z > lado:
         lado = max_z - min_z
 
-    if lado == 0.0:
+    if lado <= 0.0:  # lado ≥ 0: solo pasa si es exactamente 0
         lado = 1.0  # todas en el mismo punto: cualquier cubo sirve
     else:
         lado *= 1.0 + MARGEN_CAJA

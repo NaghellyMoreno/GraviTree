@@ -30,7 +30,7 @@ COLUMNAS = 7  # x y z vx vy vz m
 # float() de Python acepta además "1_0" y dígitos que no son ASCII; strtod no. Por eso
 # cada campo se revisa con esta expresión antes de convertirlo. inf y nan no entran:
 # romperían el árbol sin avisar.
-NUMERO = re.compile(r"[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?")
+NUMERO = re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?")
 
 
 class ErrorIO(Exception):

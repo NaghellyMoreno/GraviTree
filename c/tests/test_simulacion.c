@@ -109,6 +109,7 @@ static void memoria_destruir(Memoria *mem) {
   free(mem->acc);
   free(mem->energia);
   free(mem->tiempos);
+  *mem = (Memoria){0}; /* destruir dos veces no libera dos veces */
 }
 
 /* Salidas que guardan en mem; cada una solo si se pide. */
@@ -387,6 +388,7 @@ static const Motor motor_registro = {
  * simulacion y deja la bitácora y el conteo de reunir. */
 static int correr_registro(const Motor *m, int acc, int energia, int tiempo,
                            int error_acc, Memoria *mem) {
+  *mem = (Memoria){0}; /* si falla antes de crearla, mem queda en cero */
   Particulas ps;
   if (!leer_golden(&ps))
     return -1000;

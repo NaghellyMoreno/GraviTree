@@ -48,7 +48,7 @@ def _nucleo(m, px, py, pz, xi, yi, zi, eps2):
     dy = py - yi
     dz = pz - zi
     s = dx * dx + dy * dy + dz * dz + eps2
-    if s == 0.0:
+    if s <= 0.0:  # s = |d|² + ε² ≥ 0: solo pasa si s es exactamente 0
         return 0.0, 0.0, 0.0
     f = m / (s * np.sqrt(s))
     return f * dx, f * dy, f * dz

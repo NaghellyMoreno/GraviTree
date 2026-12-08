@@ -270,6 +270,10 @@ static void invariantes(const Arbol *a, const Particulas *ps,
   int *visitas = calloc(nn, sizeof(int));
   int nodo = 0, pasos = 0, ultimo_inicio = -1, ok7 = 1;
   while (nodo != -1 && pasos <= nn) {
+    if (nodo < 0 || nodo >= nn) { /* enlace roto: fuera del árbol */
+      ok7 = 0;
+      break;
+    }
     visitas[nodo]++;
     pasos++;
     if (!es_hoja(a, nodo)) {
