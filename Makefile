@@ -1,5 +1,5 @@
 # GraviTree · Makefile
-# Objetivos: make test | make secuencial | make claves | make bench | make web | make clean
+# Objetivos: make test | make secuencial | make claves | make contar | make bench | make web | make clean
 # Funciona igual en macOS, Ubuntu y WSL2.
 
 SISTEMA := $(shell uname -s)
@@ -35,7 +35,7 @@ ENCABEZADOS := $(wildcard c/include/gravitree/*.h)
 # no se enlaza con las pruebas, que tienen su propio main.
 SECUENCIAL := $(BUILD)/cc/gravitree_secuencial
 
-.PHONY: test test-c compilar-c test-python secuencial claves bench web clean
+.PHONY: test test-c compilar-c test-python secuencial claves contar bench web clean
 
 test: test-c test-python
 
@@ -93,6 +93,16 @@ claves: $(BUILD)/imprimir_claves
 $(BUILD)/imprimir_claves: c/herramientas/imprimir_claves.c $(wildcard c/src/dominio/*.c) $(ENCABEZADOS)
 	@mkdir -p $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(filter %.c,$^) -o $@ $(LDLIBS)
+
+# Herramienta (no es prueba): nodos del árbol, suma de interacciones y
+# tiempos de arbol_construir y acc_rango. La usa tests/python/test_fuerzas.py
+# (C2, la compila con make si no existe). Lleva las banderas de medición.
+contar: $(BUILD)/cc/contar_arbol
+	./$(BUILD)/cc/contar_arbol tests/golden/ic_2000.txt
+
+$(BUILD)/cc/contar_arbol: c/herramientas/contar_arbol.c $(FUENTES_C) $(ENCABEZADOS)
+	@mkdir -p $(BUILD)/cc
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(MEDIR) $(filter %.c,$^) -o $@ $(LDLIBS)
 
 bench:
 	@echo "bench: pendiente (se define cuando existan las versiones)"
