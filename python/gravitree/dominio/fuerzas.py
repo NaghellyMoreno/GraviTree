@@ -143,6 +143,27 @@ def acc_rango(arbol, pos, m, desde, hasta, theta, eps, acc, interacciones):
 
 
 @njit(cache=True)
+def acc_indices(arbol, pos, m, indices, desde, hasta, theta, eps, acc, interacciones):
+    """acc_rango sobre una lista: acc_particula para i = indices[k], con k en [desde, hasta).
+
+    Escribe acc[i] y, si interacciones no es None (un int64 de N), interacciones[i], como
+    acc_rango. El rango es de la lista, no de las partículas. Los índices no se repiten,
+    así que cada iteración escribe solo su i y las versiones se reparten subrangos de la
+    lista sin carreras. La regla de la celda propia no cambia: i es un índice del mismo
+    arreglo que recorre el árbol. Con indices[k] = k da lo mismo que acc_rango, bit a bit.
+    La usa v2, porque en su árbol combinado las partículas locales no son contiguas.
+    """
+    for k in range(desde, hasta):
+        i = indices[k]
+        ax, ay, az, cuenta = acc_particula(arbol, pos, m, i, theta, eps)
+        acc[i, 0] = ax
+        acc[i, 1] = ay
+        acc[i, 2] = az
+        if interacciones is not None:
+            interacciones[i] = cuenta
+
+
+@njit(cache=True)
 def acc_directa(pos, m, desde, hasta, eps, acc):
     """Suma directa O(N²): para cada i de [desde, hasta), suma las N fuentes saltando j == i
     y escribe acc[i]. Es la referencia de las pruebas."""

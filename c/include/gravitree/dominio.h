@@ -213,6 +213,16 @@ void acc_rango(const Arbol *a, Particulas *ps, int desde, int hasta,
                double theta, double eps, int *interacciones);
 
 /*
+ * acc_rango sobre una lista: acc_particula para i = indices[k], con k en
+ * [desde, hasta). Escribe ps->ax/ay/az[i] y, si interacciones (longitud
+ * ps->n) no es NULL, interacciones[i]. El rango es de la lista; los índices
+ * no se repiten, así que cada i escribe solo sus posiciones. La usa v2: en
+ * su árbol combinado las partículas locales no son contiguas.
+ */
+void acc_indices(const Arbol *a, Particulas *ps, const int *indices, int desde,
+                 int hasta, double theta, double eps, int *interacciones);
+
+/*
  * Suma directa O(N²) para i en [desde, hasta), sobre las N fuentes y
  * saltando j == i. Escribe ps->ax/ay/az[i]. Es la referencia de las pruebas.
  */

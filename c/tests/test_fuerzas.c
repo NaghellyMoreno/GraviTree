@@ -1,13 +1,15 @@
 /*
- * test_fuerzas.c: pruebas de celda_aceptable, acc_particula, acc_rango y
- * acc_directa.
+ * test_fuerzas.c: pruebas de celda_aceptable, acc_particula, acc_rango,
+ * acc_indices y acc_directa.
  *
  * Conjuntos: uniforme (N = 2000, semilla 42), Plummer (a = 0,05, N = 2000)
  * y R2 (1000 únicas y 200 grupos de 5 repetidas). ε = 0,01 salvo que se
- * diga otra cosa. El error por partícula es |a_bh − a_dir| / |a_dir|.
+ * diga otra cosa. El error por partícula es |a_bh − a_dir| / |a_dir|. F8
+ * usa además el golden, leído con io y ordenado como los generadores.
  */
 #include "gravitree/arbol.h"
 #include "gravitree/dominio.h"
+#include "gravitree/io.h"
 
 #include "apoyo/estadistica.h"
 #include "apoyo/generadores.h"
@@ -18,6 +20,7 @@
 #include <string.h>
 
 #define EPS 0.01
+#define RUTA_GOLDEN "tests/golden/ic_2000.txt"
 
 static int fallas = 0;
 
@@ -369,6 +372,161 @@ static void test_f7(void) {
   particulas_destruir(ps);
 }
 
+/* ---- F8: acc_indices, acc_rango sobre una lista de índices ---- */
+
+static const double THETAS_F8[3] = {0.0, 0.5, 0.9};
+
+/* acc en NAN e interacciones (si no es NULL) en −1: lo no escrito se nota. */
+static void centinelas(Particulas *ps, int *inter) {
+  for (int i = 0; i < ps->n; i++) {
+    ps->ax[i] = ps->ay[i] = ps->az[i] = NAN;
+    if (inter != NULL)
+      inter[i] = -1;
+  }
+}
+
+static int mismo_bit(double a, double b) {
+  return memcmp(&a, &b, sizeof(double)) == 0;
+}
+
+/*
+ * 1 si cada i de indices[desde, hasta) tiene acc e interacciones iguales bit
+ * a bit a la referencia (ref como la deja copiar_acc), y todas las demás
+ * filas siguen con los centinelas.
+ */
+static int lista_correcta(const Particulas *ps, const int *inter,
+                          const double *ref, const int *inter_ref,
+                          const int *indices, int desde, int hasta) {
+  int n = ps->n;
+  char *en_lista = calloc(n, 1);
+  for (int k = desde; k < hasta; k++)
+    en_lista[indices[k]] = 1;
+  int bien = 1;
+  for (int i = 0; i < n && bien; i++) {
+    if (en_lista[i]) {
+      bien = mismo_bit(ps->ax[i], ref[i]) && mismo_bit(ps->ay[i], ref[n + i]) &&
+             mismo_bit(ps->az[i], ref[2 * n + i]) && inter[i] == inter_ref[i];
+    } else {
+      bien = isnan(ps->ax[i]) && isnan(ps->ay[i]) && isnan(ps->az[i]) &&
+             inter[i] == -1;
+    }
+  }
+  free(en_lista);
+  return bien;
+}
+
+/* Fisher–Yates con splitmix64: la misma permutación en cada corrida. */
+static void barajar(int *v, int n, uint64_t semilla) {
+  for (int k = n - 1; k > 0; k--) {
+    int j = (int)(splitmix64(&semilla) % (uint64_t)(k + 1));
+    int t = v[k];
+    v[k] = v[j];
+    v[j] = t;
+  }
+}
+
+/* Los 4 casos de F8 sobre un conjunto ya ordenado, con los 3 θ. */
+static void f8_conjunto(const char *nombre, Particulas *ps) {
+  int n = ps->n;
+  Arbol *a = construir(ps);
+  int *id = malloc(n * sizeof(int));
+  int *perm = malloc(n * sizeof(int));
+  int *pares = malloc(n * sizeof(int)); /* posiciones pares, barajadas */
+  int n_pares = 0;
+  for (int i = 0; i < n; i++) {
+    id[i] = perm[i] = i;
+    if (i % 2 == 0)
+      pares[n_pares++] = i;
+  }
+  barajar(perm, n, 8);
+  barajar(pares, n_pares, 9);
+  int *inter = malloc(n * sizeof(int));
+  int *inter_ref = malloc(n * sizeof(int));
+  const int cortes[5] = {0, n / 10, n / 2 + 7, n - 3, n}; /* uno de 3 */
+  int ok_a = 1, ok_b = 1, ok_c = 1, ok_d = 1;
+
+  for (int t = 0; t < 3; t++) {
+    double theta = THETAS_F8[t];
+    acc_rango(a, ps, 0, n, theta, EPS, inter_ref);
+    double *ref = copiar_acc(ps);
+
+    /* a. identidad */
+    centinelas(ps, inter);
+    acc_indices(a, ps, id, 0, n, theta, EPS, inter);
+    ok_a &= lista_correcta(ps, inter, ref, inter_ref, id, 0, n);
+
+    /* b. cada tramo sobre centinelas nuevas: solo escribe su tramo */
+    for (int c = 0; c < 4; c++) {
+      centinelas(ps, inter);
+      acc_indices(a, ps, id, cortes[c], cortes[c + 1], theta, EPS, inter);
+      ok_b &= lista_correcta(ps, inter, ref, inter_ref, id, cortes[c],
+                             cortes[c + 1]);
+    }
+
+    /* c. permutación completa y pares barajados, en dos subrangos */
+    const int *listas[2] = {perm, pares};
+    const int largos[2] = {n, n_pares};
+    for (int l = 0; l < 2; l++) {
+      int mitad = largos[l] / 2;
+      centinelas(ps, inter);
+      acc_indices(a, ps, listas[l], 0, mitad, theta, EPS, inter);
+      acc_indices(a, ps, listas[l], mitad, largos[l], theta, EPS, inter);
+      ok_c &=
+          lista_correcta(ps, inter, ref, inter_ref, listas[l], 0, largos[l]);
+    }
+
+    /* d. interacciones NULL y con arreglo: la misma acc */
+    centinelas(ps, inter);
+    acc_indices(a, ps, pares, 0, n_pares, theta, EPS, inter);
+    double *con = copiar_acc(ps);
+    centinelas(ps, NULL);
+    acc_indices(a, ps, pares, 0, n_pares, theta, EPS, NULL);
+    double *sin = copiar_acc(ps);
+    ok_d &= memcmp(con, sin, 3 * (size_t)n * sizeof(double)) == 0 &&
+            !isnan(con[pares[0]]); /* la prueba sirve: algo se escribió */
+    free(con);
+    free(sin);
+    free(ref);
+  }
+
+  char texto[160];
+  snprintf(texto, sizeof texto,
+           "F8a %s: identidad = acc_rango bit a bit (θ = 0; 0,5; 0,9)", nombre);
+  revisar(texto, ok_a);
+  snprintf(texto, sizeof texto,
+           "F8b %s: 4 tramos desiguales, cada uno escribe solo el suyo",
+           nombre);
+  revisar(texto, ok_b);
+  snprintf(texto, sizeof texto,
+           "F8c %s: permutación y pares barajados, el resto sin tocar", nombre);
+  revisar(texto, ok_c);
+  snprintf(texto, sizeof texto,
+           "F8d %s: interacciones NULL o arreglo dan la misma acc", nombre);
+  revisar(texto, ok_d);
+  free(id);
+  free(perm);
+  free(pares);
+  free(inter);
+  free(inter_ref);
+  arbol_destruir(a);
+}
+
+static void test_f8(void) {
+  Particulas golden;
+  if (leer_particulas(RUTA_GOLDEN, &golden) != IO_OK) {
+    revisar("F8: se leyó el golden", 0);
+  } else {
+    ordenar_particulas(&golden);
+    f8_conjunto("golden", &golden);
+    particulas_destruir(&golden);
+  }
+  for (int k = 1; k <= 2; k++) {
+    Conjunto c = conjunto(k);
+    f8_conjunto(c.nombre, &c.ps);
+    particulas_destruir(&c.ps);
+  }
+}
+
 int main(void) {
   printf("test_fuerzas\n");
   test_f1();
@@ -378,6 +536,7 @@ int main(void) {
   test_theta_09();
   test_f6();
   test_f7();
+  test_f8();
   if (fallas > 0) {
     printf("test_fuerzas: %d fallas\n", fallas);
     return 1;

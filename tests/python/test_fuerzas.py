@@ -26,7 +26,13 @@ from gravitree.dominio.arbol import (
     arbol_construir,
     arbol_crear,
 )
-from gravitree.dominio.fuerzas import acc_directa, acc_particula, acc_rango, celda_aceptable
+from gravitree.dominio.fuerzas import (
+    acc_directa,
+    acc_indices,
+    acc_particula,
+    acc_rango,
+    celda_aceptable,
+)
 from gravitree.dominio.morton import claves_morton
 
 EPS = 0.01
@@ -233,6 +239,99 @@ def test_acc_particula_igual_a_acc_rango():
     for i in (0, 1, n // 2, n - 1):
         ax, ay, az, cuenta = acc_particula(arbol, pos, m, i, 0.5, EPS)
         assert (ax, ay, az) == tuple(acc[i]) and cuenta == inter[i]
+
+
+# ---- F8: acc_indices, acc_rango sobre una lista de índices ----
+
+THETAS_F8 = (0.0, 0.5, 0.9)
+
+
+@pytest.fixture(params=["golden", "plummer", "R2"])
+def datos_f8(request, golden):
+    """(pos, m, arbol) en orden Morton: el golden y dos conjuntos de apoyo.py."""
+    if request.param == "golden":
+        pos, m, claves, caja, _ = ordenar_particulas(*golden)
+    else:
+        _, (pos, m, claves, caja, _) = conjunto(1 if request.param == "plummer" else 2)
+    return pos, m, construir(pos, m, claves, caja)
+
+
+def referencia_rango(pos, m, arbol, theta):
+    """acc e interacciones de acc_rango sobre [0, n): la referencia de F8."""
+    n = len(m)
+    acc = np.zeros((n, 3))
+    inter = np.zeros(n, dtype=np.int64)
+    acc_rango(arbol, pos, m, 0, n, theta, EPS, acc, inter)
+    return acc, inter
+
+
+def centinelas(n):
+    """acc en NaN e interacciones en −1: lo que no se escribe se nota."""
+    return np.full((n, 3), np.nan), np.full(n, -1, dtype=np.int64)
+
+
+@pytest.mark.parametrize("theta", THETAS_F8)
+def test_f8a_identidad_igual_a_acc_rango(datos_f8, theta):
+    pos, m, arbol = datos_f8
+    n = len(m)
+    ref, inter_ref = referencia_rango(pos, m, arbol, theta)
+    acc, inter = centinelas(n)
+    acc_indices(arbol, pos, m, np.arange(n, dtype=np.int64), 0, n, theta, EPS, acc, inter)
+    assert np.array_equal(acc, ref) and np.array_equal(inter, inter_ref)
+
+
+@pytest.mark.parametrize("theta", THETAS_F8)
+def test_f8b_subrangos_de_la_lista(datos_f8, theta):
+    pos, m, arbol = datos_f8
+    n = len(m)
+    ref, inter_ref = referencia_rango(pos, m, arbol, theta)
+    indices = np.arange(n, dtype=np.int64)
+    cortes = (0, n // 10, n // 2 + 7, n - 3, n)  # 4 tramos desiguales, uno de 3
+    acc, inter = centinelas(n)
+    for desde, hasta in zip(cortes[:-1], cortes[1:], strict=True):
+        acc_indices(arbol, pos, m, indices, desde, hasta, theta, EPS, acc, inter)
+        # El tramo solo, sobre centinelas nuevas: fuera de indices[desde:hasta] no escribe
+        # nada (si recalculara [0, desde), arriba no se notaría: escribe lo mismo).
+        solo, solo_inter = centinelas(n)
+        acc_indices(arbol, pos, m, indices, desde, hasta, theta, EPS, solo, solo_inter)
+        fuera = np.setdiff1d(np.arange(n), indices[desde:hasta])
+        assert np.all(np.isnan(solo[fuera])), f"[{desde}, {hasta})"
+        assert np.all(solo_inter[fuera] == -1), f"[{desde}, {hasta})"
+    assert np.array_equal(acc, ref) and np.array_equal(inter, inter_ref)
+
+
+@pytest.mark.parametrize("theta", THETAS_F8)
+def test_f8c_permutados_y_subconjunto(datos_f8, theta):
+    pos, m, arbol = datos_f8
+    n = len(m)
+    ref, inter_ref = referencia_rango(pos, m, arbol, theta)
+    rng = np.random.default_rng(8)
+    listas = {
+        "permutación": rng.permutation(n).astype(np.int64),
+        "pares permutados": rng.permutation(np.arange(0, n, 2, dtype=np.int64)),
+    }
+    for nombre, indices in listas.items():
+        acc, inter = centinelas(n)
+        mitad = len(indices) // 2  # dos subrangos, para usar también desde > 0
+        acc_indices(arbol, pos, m, indices, 0, mitad, theta, EPS, acc, inter)
+        acc_indices(arbol, pos, m, indices, mitad, len(indices), theta, EPS, acc, inter)
+        assert np.array_equal(acc[indices], ref[indices]), nombre
+        assert np.array_equal(inter[indices], inter_ref[indices]), nombre
+        fuera = np.setdiff1d(np.arange(n), indices)
+        assert np.all(np.isnan(acc[fuera])) and np.all(inter[fuera] == -1), nombre
+
+
+@pytest.mark.parametrize("theta", THETAS_F8)
+def test_f8d_interacciones_none_da_la_misma_acc(datos_f8, theta):
+    pos, m, arbol = datos_f8
+    n = len(m)
+    indices = np.random.default_rng(8).permutation(np.arange(0, n, 2, dtype=np.int64))
+    con, inter = centinelas(n)
+    sin, _ = centinelas(n)
+    acc_indices(arbol, pos, m, indices, 0, len(indices), theta, EPS, con, inter)
+    acc_indices(arbol, pos, m, indices, 0, len(indices), theta, EPS, sin, None)
+    assert np.array_equal(con, sin, equal_nan=True)
+    assert not np.all(np.isnan(con)), "la prueba sirve: algo se escribió"
 
 
 # ---- C1 y C2: contra C sobre el golden ----

@@ -1,11 +1,11 @@
-"""Pruebas de aplicacion/simulacion.py y del puerto Salidas: S1 a S5 de c/tests/test_simulacion.c.
+"""Pruebas de aplicacion/simulacion.py y del puerto Salidas: S1–S5 y S8 de test_simulacion.c.
 
 Las salidas son falsas: guardan en memoria lo que main escribiría en archivos.
 
 S4 y S5 prueban la orquestación (fases, resta de la comunicación, orden de las llamadas
 y reunir) con MotorDirecto, un motor de prueba que no ordena ni construye árbol y
 calcula las aceleraciones por suma directa: no dependen del Motor secuencial. S1 a S3
-usan el Motor secuencial de verdad.
+usan el Motor secuencial de verdad. S8 usa MotorParcial, que imita al proceso 0 de v2.
 """
 
 import time
@@ -29,7 +29,9 @@ from gravitree.aplicacion.medicion import (
 from gravitree.aplicacion.parametros import Parametros
 from gravitree.aplicacion.particulas import particulas_crear
 from gravitree.aplicacion.simulacion import simulacion_ejecutar
+from gravitree.dominio.arbol import FILA_CUENTA
 from gravitree.dominio.caja import caja_raiz
+from gravitree.dominio.energia import ENERGIA_N_DIRECTA
 from gravitree.dominio.fuerzas import acc_directa
 from gravitree.dominio.integrador import drift, kick
 from gravitree.versiones.secuencial import MotorSecuencial
@@ -369,3 +371,73 @@ def test_s3_filas_de_tiempos():
             assert segundos == 0.0, "comunicacion = 0 en la secuencial"
     assert mem.tiempos[FASE_INTEGRACION][2] == 0.0, "paso 0: no hay kick"
     assert mem.tiempos[FASE_CANTIDAD + FASE_RECORRIDO][2] > 0.0
+
+
+# ---- S8: la energía después de un reunir que cambia n ----
+
+N_S8 = 6000  # > ENERGIA_N_DIRECTA: el potencial va con árbol
+N0_S8 = 1500  # las del proceso 0
+
+
+class MotorParcial(MotorDirecto):
+    """Imita al proceso 0 de v2 sin MPI: ordenar ordena las N con la caja global (con el
+    Motor secuencial) y deja ps con la vista [:N0_S8]; construir_arbol devuelve el árbol de
+    esas N0_S8 (el árbol local); reunir vuelve a poner las N en ps. Guarda el árbol que
+    devolvió construir_arbol."""
+
+    nombre = "parcial"
+
+    def __init__(self):
+        self.secuencial = MotorSecuencial()
+        self.todas = None  # los arreglos de las N, tomados en el primer ordenar
+        self.arbol = None
+
+    def iniciar(self, par):
+        super().iniciar(par)
+        self.secuencial.iniciar(par)
+
+    def _vistas(self, ps, n):
+        ps.pos, ps.v, ps.acc, ps.m, ps.claves, ps.perm = (a[:n] for a in self.todas)
+
+    def ordenar(self, ps):
+        if self.todas is None:
+            self.todas = (ps.pos, ps.v, ps.acc, ps.m, ps.claves, ps.perm)
+        self._vistas(ps, N_S8)
+        self.secuencial.ordenar(ps)
+        self._vistas(ps, N0_S8)
+
+    def construir_arbol(self, ps, arbol):
+        self.arbol = self.secuencial.construir_arbol(ps, arbol)
+        return self.arbol
+
+    def reunir(self, ps):
+        self._vistas(ps, N_S8)
+
+
+def particulas_s8():
+    """N_S8 partículas con velocidad (la cinética no es 0), semilla fija."""
+    rng = np.random.default_rng(8)
+    ps = particulas_crear(N_S8)
+    ps.pos[:] = rng.random((N_S8, 3))
+    ps.v[:] = rng.normal(0.0, 0.1, (N_S8, 3))
+    ps.m[:] = 1.0 / N_S8
+    return ps
+
+
+def test_s8_energia_con_el_arbol_de_las_reunidas():
+    assert N_S8 > ENERGIA_N_DIRECTA
+    par = parametros(0, 0.5)
+    ref = Memoria(N_S8, acc=False, tiempo=False)
+    assert simulacion_ejecutar(MotorSecuencial(), par, particulas_s8(), ref) == 0
+
+    motor = MotorParcial()
+    ps = particulas_s8()
+    mem = Memoria(N_S8, acc=False, tiempo=False)
+    assert simulacion_ejecutar(motor, par, ps, mem) == 0
+    enteros = motor.arbol[0]
+    assert enteros[FILA_CUENTA, 0] == N0_S8, "el árbol del paso es solo de las del proceso 0"
+    assert ps.n == N_S8, "reunir dejó las N en ps"
+
+    (_, k, w, _), (_, k_ref, w_ref, _) = mem.energia[0], ref.energia[0]
+    print(f"S8: cinética {k!r} / {k_ref!r}, potencial {w!r} / {w_ref!r}")
+    assert k == k_ref and w == w_ref, "potencial_bh con el árbol de las N reunidas, bit a bit"
