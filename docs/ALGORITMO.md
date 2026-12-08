@@ -385,45 +385,58 @@ v1 reparte entre procesos solo `acc_rango`, que es el 97 % del paso. `ordenar` y
 - **Matriz.** `tools/matriz_verificacion.sh multiprocessing build/py/gravitree_multiprocessing -r build/py/gravitree_secuencial -p "1 2 4 6" -v "--estrategia compartida" -v "--estrategia local" -v "--estrategia mensajes"`, con la secuencial de Python como referencia. La de C no sirve: por la FMA de clang en arm64 difiere en el último bit. Resultado: 423 filas pasan, 0 fallan y 315 son informativas (`resultados/verificacion_multiprocessing.csv`). La diferencia con la secuencial es 0 en todas, también el p99 y el máximo con θ > 0 y p > 1.
 
 **Decisión de estrategia.**
-- Mac Apple A18 Pro, con 2 núcleos de rendimiento y 4 de eficiencia.
+- Mac Apple A18 Pro (`mac-karen` en `resultados/equipos.csv`), con 2 núcleos de rendimiento y 4 de eficiencia.
 - Uniforme, θ = 0,5, 10 pasos, sin `--energy`.
 - Segundos de los pasos 1 a 10, de la repetición mediana de 3.
 - Speedup frente a la secuencial de Python con el mismo N.
-- Registro y comando en `resultados/medicion_v1/` (`python tools/medir_v1.py --reps 3`).
+- Registro y comando en `resultados/medicion_v1/` (`python tools/medir_v1.py --equipo mac-karen --reps 3`).
 
-**Esta medición es indicativa:** desde p = 3 los procesos caen en núcleos de eficiencia, más lentos, así que el speedup no mide solo a v1. La oficial va en el PC2, con el mismo comando.
+**Esta medición es indicativa:** desde p = 3 los procesos caen en núcleos de eficiencia, más lentos, así que el speedup no mide solo a v1. La oficial va en el PC2, con el mismo comando y su etiqueta en `--equipo`.
 
 | N | Estrategia | p | `orden` | `construccion` | `recorrido` | `integracion` | `comunicacion` | Total | Speedup |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 20 000 | secuencial | 1 | 0,035 | 0,017 | 0,989 | 0,003 | 0 | 1,043 | 1,00 |
-| 20 000 | compartida | 1 | 0,036 | 0,017 | 1,071 | 0,003 | 0,001 | 1,128 | 0,93 |
-| 20 000 | compartida | 2 | 0,044 | 0,020 | 0,723 | 0,004 | 0,001 | 0,792 | 1,32 |
-| 20 000 | compartida | 4 | 0,044 | 0,023 | 0,498 | 0,004 | 0,002 | 0,571 | 1,83 |
-| 20 000 | compartida | 6 | 0,053 | 0,026 | 0,395 | 0,005 | 0,002 | 0,481 | **2,17** |
-| 20 000 | local | 1 | 0,038 | 0,036 | 1,179 | 0,003 | 0,001 | 1,257 | 0,83 |
-| 20 000 | local | 2 | 0,047 | 0,060 | 0,793 | 0,004 | 0,001 | 0,905 | 1,15 |
-| 20 000 | local | 4 | 0,053 | 0,073 | 0,507 | 0,005 | 0,001 | 0,639 | 1,63 |
-| 20 000 | local | 6 | 0,055 | 0,089 | 0,396 | 0,005 | 0,001 | 0,546 | 1,91 |
-| 20 000 | mensajes | 1 | 0,041 | 0,018 | 1,304 | 0,004 | 0,005 | 1,371 | 0,76 |
-| 20 000 | mensajes | 2 | 0,047 | 0,022 | 0,856 | 0,004 | 0,005 | 0,934 | 1,12 |
-| 20 000 | mensajes | 4 | 0,050 | 0,024 | 0,652 | 0,005 | 0,006 | 0,736 | 1,42 |
-| 20 000 | mensajes | 6 | 0,055 | 0,028 | 0,628 | 0,005 | 0,007 | 0,722 | 1,44 |
-| 200 000 | secuencial | 1 | 0,349 | 0,177 | 17,27 | 0,011 | 0 | 17,81 | 1,00 |
-| 200 000 | compartida | 1 | 0,345 | 0,175 | 17,25 | 0,014 | 0,019 | 17,81 | 1,00 |
-| 200 000 | compartida | 2 | 0,363 | 0,175 | 12,81 | 0,014 | 0,020 | 13,38 | 1,33 |
-| 200 000 | compartida | 4 | 0,405 | 0,234 | 8,27 | 0,019 | 0,023 | 8,95 | 1,99 |
-| 200 000 | compartida | 6 | 0,460 | 0,211 | 6,91 | 0,017 | 0,021 | 7,62 | **2,34** |
-| 200 000 | local | 1 | 0,350 | 0,358 | 17,75 | 0,014 | 0,009 | 18,48 | 0,96 |
-| 200 000 | local | 2 | 0,382 | 0,417 | 12,53 | 0,015 | 0,008 | 13,35 | 1,33 |
-| 200 000 | local | 4 | 0,490 | 0,588 | 8,68 | 0,018 | 0,011 | 9,79 | 1,82 |
-| 200 000 | local | 6 | 0,463 | 0,698 | 7,07 | 0,024 | 0,011 | 8,27 | 2,15 |
-| 200 000 | mensajes | 1 | 0,342 | 0,177 | 18,26 | 0,012 | 0,047 | 18,84 | 0,95 |
-| 200 000 | mensajes | 6 | 0,425 | 0,200 | 9,46 | 0,023 | 0,059 | 10,17 | 1,75 |
+| 20 000 | secuencial | 1 | 0,034 | 0,016 | 0,940 | 0,003 | 0 | 0,994 | 1,00 |
+| 20 000 | compartida | 1 | 0,034 | 0,016 | 0,952 | 0,003 | 0,001 | 1,006 | 0,99 |
+| 20 000 | compartida | 2 | 0,037 | 0,016 | 0,528 | 0,003 | 0,001 | 0,586 | 1,70 |
+| 20 000 | compartida | 4 | 0,038 | 0,017 | 0,378 | 0,003 | 0,001 | 0,437 | 2,27 |
+| 20 000 | compartida | 6 | 0,041 | 0,020 | 0,329 | 0,004 | 0,002 | 0,395 | **2,51** |
+| 20 000 | local | 1 | 0,032 | 0,039 | 1,108 | 0,003 | 0,001 | 1,183 | 0,84 |
+| 20 000 | local | 2 | 0,039 | 0,049 | 0,620 | 0,003 | 0,001 | 0,713 | 1,39 |
+| 20 000 | local | 4 | 0,041 | 0,060 | 0,417 | 0,003 | 0,001 | 0,522 | 1,90 |
+| 20 000 | local | 6 | 0,042 | 0,073 | 0,322 | 0,004 | 0,001 | 0,441 | 2,25 |
+| 20 000 | mensajes | 1 | 0,035 | 0,017 | 1,028 | 0,003 | 0,004 | 1,086 | 0,91 |
+| 20 000 | mensajes | 2 | 0,040 | 0,018 | 0,699 | 0,003 | 0,004 | 0,765 | 1,30 |
+| 20 000 | mensajes | 4 | 0,042 | 0,021 | 0,576 | 0,004 | 0,005 | 0,648 | 1,53 |
+| 20 000 | mensajes | 6 | 0,041 | 0,051 | 0,870 | 0,004 | 0,008 | 0,973 | 1,02 |
+| 200 000 | secuencial | 1 | 0,336 | 0,171 | 14,48 | 0,008 | 0 | 14,99 | 1,00 |
+| 200 000 | compartida | 1 | 0,335 | 0,172 | 14,70 | 0,010 | 0,015 | 15,23 | 0,98 |
+| 200 000 | compartida | 2 | 0,345 | 0,177 | 9,97 | 0,012 | 0,016 | 10,52 | 1,42 |
+| 200 000 | compartida | 4 | 0,412 | 0,206 | 6,87 | 0,014 | 0,016 | 7,52 | 1,99 |
+| 200 000 | compartida | 6 | 0,435 | 0,215 | 5,60 | 0,016 | 0,017 | 6,28 | 2,39 |
+| 200 000 | local | 1 | 0,332 | 0,376 | 16,19 | 0,017 | 0,013 | 16,92 | 0,89 |
+| 200 000 | local | 2 | 0,342 | 0,366 | 10,21 | 0,013 | 0,007 | 10,94 | 1,37 |
+| 200 000 | local | 4 | 0,356 | 0,435 | 6,60 | 0,013 | 0,007 | 7,41 | 2,02 |
+| 200 000 | local | 6 | 0,391 | 0,536 | 5,09 | 0,015 | 0,008 | 6,03 | **2,48** |
+| 200 000 | mensajes | 1 | 0,336 | 0,171 | 15,27 | 0,008 | 0,037 | 15,83 | 0,95 |
+| 200 000 | mensajes | 6 | 0,364 | 0,175 | 7,34 | 0,013 | 0,043 | 7,94 | 1,89 |
 
-- **Por defecto: `compartida`.** Es la más rápida con los dos N y con todo p. Todo lo que copia el principal (partículas, árbol y `acc`) cuesta unos 2 ms por paso con N = 200 000, el 0,3 % del paso con p = 6. Los hijos leen el mismo árbol, sin construirlo ni recibirlo.
-- **`local` queda detrás por la construcción.** Su `recorrido` es igual al de `compartida`, porque leer el árbol propio no es más rápido que leerlo de la memoria compartida. Lo que crece es `construccion`, que pasa de 0,18 s (p = 1) a 0,70 s (p = 6) con N = 200 000: el principal espera la reconstrucción más lenta, y p + 1 construcciones a la vez compiten por los núcleos y por el ancho de banda de memoria. La desventaja crece con p, que es justo lo contrario de lo que se busca al paralelizar.
-- **`mensajes` es la peor y deja de escalar.** Lo que mide el principal, el pickle y la copia de `acc`, es poco: 5 ms por paso con N = 200 000. Lo caro es lo que no ve el principal: enviar 27 MB a cada hijo por el pipe del `Pool`, de uno en uno, y deserializarlos. Eso va en `recorrido`, que con p = 6 suma 2,5 s más que en `compartida` en los 10 pasos. Con N = 20 000 casi no gana nada entre p = 4 y p = 6 (0,736 contra 0,722 s). Por eso quedó como la estrategia acotada: tiene las mismas pruebas y la misma matriz que las otras dos, pero con N = 200 000 solo se mide con p ∈ {1, 6}.
-- **Fracción secuencial.** `orden` + `construccion` en el principal son el 2,9 % del paso con N = 200 000 y p = 1 (el 4,7 % con N = 20 000). Con p = 6 ya son el 8,8 %, porque `recorrido` se reparte y ellas no. La cota de Amdahl con p = 6 es 1/(0,029 + 0,971/6) ≈ 5,2. El 2,34 medido está lejos de esa cota sobre todo por los núcleos de eficiencia de este equipo, así que el PC2 dirá cuánto se acerca. Con p = 1 de `compartida`, el costo de tener procesos es nulo con N = 200 000 (17,81 s contra 17,81 s), pero de 8 % con N = 20 000, donde cada paso es corto.
+Speedup con p = 6 en las dos corridas del Mac (la primera, a las 11:09; la de la tabla, a las 12:28):
+
+| N | Corrida | `compartida` | `local` | `mensajes` |
+| --- | --- | --- | --- | --- |
+| 20 000 | 1.ª | **2,17** | 1,91 | 1,44 |
+| 20 000 | 2.ª | **2,51** | 2,25 | 1,02 |
+| 200 000 | 1.ª | **2,34** | 2,15 | 1,75 |
+| 200 000 | 2.ª | 2,39 | **2,48** | 1,89 |
+
+- **Por defecto: `compartida`**, por tres razones:
+  1. Con N = 20 000 es la más rápida en todo p, en las dos corridas.
+  2. Con N = 200 000 la diferencia con `local` es de 3–4 % y cambia de signo entre corridas (2,34 contra 2,15 en la primera y 2,39 contra 2,48 en la segunda, con p = 6), así que está dentro del ruido de este Mac.
+  3. `local` construye p + 1 árboles por paso: (p + 1) × 21 MB y el mismo trabajo repetido. Es un costo que crece con p y que empeora cuando p + 1 pasa del número de núcleos. `compartida` construye uno solo, y todo lo que copia el principal (partículas, árbol y `acc`) cuesta menos de 2 ms por paso con N = 200 000, el 0,3 % del paso con p = 6.
+- **`local`.** Su `construccion` pasa de 0,38 s (p = 1) a 0,54 s (p = 6) con N = 200 000, porque el principal espera la reconstrucción más lenta y p + 1 construcciones a la vez compiten por los núcleos y por el ancho de banda de memoria. Su `recorrido` es algo menor que el de `compartida` con N = 200 000 (5,09 contra 5,60 s con p = 6), y eso compensó la construcción en la segunda corrida, pero no en la primera.
+- **`mensajes` es la peor y deja de escalar.** Lo que mide el principal, el pickle y la copia de `acc`, es poco: unos 4 ms por paso con N = 200 000. Lo caro es lo que no ve el principal: enviar 27 MB a cada hijo por el pipe del `Pool`, de uno en uno, y deserializarlos. Eso va en `recorrido`, que con p = 6 suma 1,7 s más que en `compartida` en los 10 pasos. Con N = 20 000 no gana nada entre p = 4 y p = 6 (0,648 contra 0,973 s en esta corrida). Por eso quedó como la estrategia acotada: tiene las mismas pruebas y la misma matriz que las otras dos, pero con N = 200 000 solo se mide con p ∈ {1, 6}.
+- **Fracción secuencial.** `orden` + `construccion` en el principal son ≈ 3 % del paso con N = 200 000 y p = 1 (2,9 % y 3,4 % en dos corridas; ≈ 5 % con N = 20 000). Con p = 6 ya son el 9–10 %, porque `recorrido` se reparte y ellas no. La cota de Amdahl con p = 6 es 1/(0,03 + 0,97/6) ≈ 5,2. Los ≈ 2,4 medidos están lejos de esa cota, sobre todo por los núcleos de eficiencia de este equipo, así que el PC2 dirá cuánto se acerca. Con p = 1 de `compartida`, tener procesos cuesta entre 0 % y 2 % con N = 200 000 y entre 1 % y 8 % con N = 20 000, según la corrida.
+- **La medición del Mac es indicativa:** dos corridas iguales dieron speedups distintos hasta en un 30 % (mensajes, N = 20 000, p = 6: 1,44 y 1,02). La decisión se confirma con `tools/medir_v1.py` en el PC2; si allí `local` gana por más que la variación entre repeticiones, se cambia el valor por defecto.
 
 ### Plan de paralelización de v3 y v4
 
