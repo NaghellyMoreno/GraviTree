@@ -489,6 +489,10 @@ Todo lo de MPI vive ahí: el dominio no importa MPI y `aplicacion` no nombra ver
     - la suma directa contra la LET, como en E2: 50 000 × 51 000 ≈ 2,6·10⁹ interacciones por proceso y paso, unas 75 veces las ≈ 3,4·10⁷ de un cuarto del árbol global (678 por partícula con θ = 0,5), ≈ 28 s por paso;
     - un árbol aparte con solo la LET, que necesitaría una regla geométrica nueva para destinos que no están en el árbol.
   - **Condición para seguir: la prueba E7** (dominio, 4 procesos simulados como E2, en las tres distribuciones). Con θ = 0, máximo < 10⁻¹² contra `acc_directa`. Con θ = 0,5, la mediana y el p99 ≤ 1,1 veces los del árbol global. Reporta además el promedio de interacciones por partícula local en el árbol combinado frente al árbol global, y el tamaño del árbol combinado (n + \|LET\|). **Si las interacciones pasan de 1,5 veces las del árbol global, se para y se vuelve a decidir (d).**
+  - **Resultado de E7: pasa** (`tests/python/test_esencial.py`, ayudante `simular_combinado` de `apoyo.py`). En los tres conjuntos de N = 2000 con p = 4, y en uniforme y Plummer con N = 20 000 (E7b):
+    - con θ = 0, el error máximo contra `acc_directa` es 0;
+    - con θ = 0,5, la mediana y el p99 son los del árbol global en sus tres cifras;
+    - las interacciones de cada partícula local en el árbol combinado son **exactamente** las del árbol global (razón 1,0000 por proceso y total, también con θ = 0,7 y 0,9 y con p ∈ {2, 8}), y la aceleración difiere en ≈ 10⁻¹³–10⁻¹¹ en valor absoluto, solo por el orden de las sumas. No se llega al límite de 1,5.
 - **e. Una caja por proceso.** Una sola `caja_ajustada` (con la limitación \|LET\|/N_remoto ≤ 1 del módulo `esencial`). Varias cajas en un solo recorrido quedan como extensión, con su especificación antes.
 - **f. Primer reparto.** `main_gravitree` no cambia: cada proceso lee las N filas, y en el primer `ordenar` se queda con un bloque de filas y suelta el resto. El primer `Alltoallv` es grande, pero cae en el paso 0, y las mediciones usan los pasos 1 a 10.
 - **g. Salidas y `reunir`.**
@@ -569,7 +573,19 @@ Todo lo de MPI vive ahí: el dominio no importa MPI y `aplicacion` no nombra ver
 
 **Lo que falta medir.**
 
-- \|LET\|/N_remoto con N = 200 000: solo se midió con N = 20 000 (E3: promedio 0,34 en C y 0,39 en Python, máximo 1,00).
+- ~~\|LET\|/N_remoto con N = 200 000~~: medido con `tools/medir_let.py` (procesos simulados sin MPI, θ = 0,5; Mac Apple A18 Pro). \|LET_k\|/N_remoto es el tamaño de la LET que recibe el proceso k dividido entre N − n_k, y «combinado/global» es la razón de interacciones por partícula local:
+
+  | Distribución | p | \|LET\|/N_remoto (promedio; máximo) | n_k + \|LET\| (mín–máx) | combinado/global | `acc_indices` (máx. por proceso) frente a `acc_rango` global / p |
+  | --- | --- | --- | --- | --- | --- |
+  | uniforme | 2 | 0,19; 0,25 | 113 251–125 448 | 1,0000 | 0,74 s frente a 0,71 s |
+  | uniforme | 4 | 0,23; 0,50 | 64 290–125 448 | 1,0000 | 0,36 s frente a 0,35 s |
+  | uniforme | 8 | 0,21; 0,57 | 36 603–125 448 | 1,0000 | 0,18 s frente a 0,18 s |
+  | Plummer | 2 | 0,64; 1,00 | 127 159–199 933 | 1,0000 | 1,76 s frente a 1,71 s |
+  | Plummer | 4 | 0,56; 1,00 | 88 602–199 933 | 1,0000 | 0,89 s frente a 0,86 s |
+  | Plummer | 8 | 0,42; 1,00 | 58 880–199 867 | 1,0000 | 0,45 s frente a 0,43 s |
+
+  - El recorrido no cuesta más que el del árbol global repartido.
+  - El costo está en la LET: en Plummer, el proceso del núcleo recibe casi todas las remotas (máximo ≈ 1,00), por la limitación \|LET\|/N_remoto ≤ 1 de una sola caja ajustada (decisión e). Con p = 4 y N = 200 000 eso es ≈ 150 000 × 32 B ≈ 4,8 MB recibidos por ese proceso en cada paso, más que los 1,6–1,9 MB estimados en la tabla por fase con la cota de E3.
 - Cuántas partículas migran por paso después del primero.
 - Las interacciones por partícula local en el árbol combinado frente al árbol global, y si el error cumple el 1,1 (E7).
 - El speedup en el PC2. En este Mac, desde p = 3 los procesos caen en núcleos de eficiencia, y la asignación de procesos a núcleos que hace Open MPI por defecto también puede influir.
