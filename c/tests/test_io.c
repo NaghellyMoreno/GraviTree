@@ -1,6 +1,6 @@
 /*
- * test_io.c: pruebas del adaptador io y del constructor de Particulas del
- * dominio.
+ * test_io.c: pruebas de los adaptadores io y tiempos_csv, y del constructor
+ * de Particulas del dominio.
  *
  * Los archivos temporales van en una carpeta propia bajo $TMPDIR (o /tmp),
  * que se borra al terminar. Los mensajes de stderr se capturan en un
@@ -100,6 +100,43 @@ static int en_cero(const Particulas *ps) {
          ps->vx == NULL && ps->vy == NULL && ps->vz == NULL && ps->ax == NULL &&
          ps->ay == NULL && ps->az == NULL && ps->m == NULL &&
          ps->claves == NULL && ps->perm == NULL;
+}
+
+/* Cuenta las líneas de un texto y revisa cuántas comas tiene cada una. */
+static void revisar_csv(const char *nombre, const char *texto,
+                        const char *cabecera, int filas, int columnas) {
+  char buf[200];
+  size_t largo = strlen(cabecera);
+  snprintf(buf, sizeof buf, "%s: cabecera exacta", nombre);
+  revisar(buf, strncmp(texto, cabecera, largo) == 0 && texto[largo] == '\n');
+
+  int lineas = 0, columnas_bien = 1, sin_comillas = 1;
+  const char *p = texto;
+  while (*p != '\0') {
+    const char *fin = strchr(p, '\n');
+    if (fin == NULL) {
+      fin = p + strlen(p);
+    }
+    int comas = 0;
+    for (const char *c = p; c < fin; c++) {
+      comas += *c == ',';
+      if (*c == '"' || *c == ' ') {
+        sin_comillas = 0;
+      }
+    }
+    if (comas != columnas - 1) {
+      columnas_bien = 0;
+    }
+    lineas++;
+    p = *fin == '\n' ? fin + 1 : fin;
+  }
+  snprintf(buf, sizeof buf, "%s: %d filas además de la cabecera", nombre,
+           filas);
+  revisar(buf, lineas == filas + 1);
+  snprintf(buf, sizeof buf, "%s: %d columnas en cada fila", nombre, columnas);
+  revisar(buf, columnas_bien);
+  snprintf(buf, sizeof buf, "%s: sin comillas ni espacios", nombre);
+  revisar(buf, sin_comillas);
 }
 
 /* ---- IO1: el golden ---- */
@@ -346,6 +383,106 @@ static void test_guardar_acc(void) {
   particulas_destruir(&ps);
 }
 
+/* ---- IO5: CSV de tiempos y de energía ---- */
+
+static void test_csv(void) {
+  printf("IO5: CSV de tiempos y de energía\n");
+  const char *fases[5] = {"orden", "construccion", "recorrido", "integracion",
+                          "comunicacion"};
+  char ruta[600];
+  long tam;
+
+  ruta_tmp(ruta, sizeof ruta, "tiempos.csv");
+  ArchivoCsv csv = {0};
+  int r = tiempos_abrir(&csv, ruta);
+  for (int paso = 0; paso < 3; paso++) {
+    for (int k = 0; k < 5; k++) {
+      r |= tiempos_escribir(&csv, "secuencial", "pc1-karen", 2000, 4, 0.5, paso,
+                            fases[k], 0.1 * (k + 1));
+    }
+  }
+  r |= tiempos_cerrar(&csv);
+  revisar("tiempos: todo devuelve IO_OK", r == IO_OK);
+  revisar("tiempos: cerrar deja f en NULL", csv.f == NULL);
+  char *texto = leer_todo(ruta, &tam);
+  if (texto != NULL) {
+    revisar_csv("tiempos", texto, "version,equipo,N,p,theta,paso,fase,segundos",
+                15, 8);
+    revisar("tiempos: primera fila exacta con %.17g",
+            strstr(texto, "\nsecuencial,pc1-karen,2000,4,0.5,0,orden,"
+                          "0.10000000000000001\n") != NULL);
+    /* El último valor se vuelve a leer igual: 0.1 * 5. */
+    const char *ultima = strrchr(texto, ',');
+    revisar("tiempos: segundos vuelve al mismo double",
+            ultima != NULL && strtod(ultima + 1, NULL) == 0.1 * 5);
+  }
+  free(texto);
+  remove(ruta);
+
+  /* Equipo NULL: campo vacío entre dos comas. */
+  ruta_tmp(ruta, sizeof ruta, "tiempos_null.csv");
+  r = tiempos_abrir(&csv, ruta);
+  r |= tiempos_escribir(&csv, "secuencial", NULL, 10, 1, 0.0, 7, "recorrido",
+                        2.5);
+  r |= tiempos_cerrar(&csv);
+  texto = leer_todo(ruta, &tam);
+  revisar("tiempos: equipo NULL devuelve IO_OK", r == IO_OK);
+  if (texto != NULL) {
+    revisar_csv("tiempos NULL", texto,
+                "version,equipo,N,p,theta,paso,fase,segundos", 1, 8);
+    revisar("tiempos: equipo NULL deja el campo vacío",
+            strstr(texto, "\nsecuencial,,10,1,0,7,recorrido,2.5\n") != NULL);
+  }
+  free(texto);
+  remove(ruta);
+
+  /* Energía: 4 pasos, total = cinética + potencial. */
+  ruta_tmp(ruta, sizeof ruta, "energia.csv");
+  r = energia_abrir(&csv, ruta);
+  for (int paso = 0; paso < 4; paso++) {
+    r |= energia_escribir(&csv, paso, 0.25 + paso, -1.0 / 3.0);
+  }
+  r |= energia_cerrar(&csv);
+  revisar("energía: todo devuelve IO_OK", r == IO_OK);
+  texto = leer_todo(ruta, &tam);
+  if (texto != NULL) {
+    revisar_csv("energía", texto, "paso,cinetica,potencial,total", 4, 4);
+    char esperada[200];
+    snprintf(esperada, sizeof esperada, "\n0,0.25,%.17g,%.17g\n", -1.0 / 3.0,
+             0.25 + (-1.0 / 3.0));
+    revisar("energía: primera fila exacta", strstr(texto, esperada) != NULL);
+  }
+  free(texto);
+  remove(ruta);
+
+  /* Un texto con coma o espacio correría las columnas: se rechaza. */
+  ruta_tmp(ruta, sizeof ruta, "tiempos_malo.csv");
+  r = tiempos_abrir(&csv, ruta);
+  int r_coma = tiempos_escribir(&csv, "secuencial", "pc1,karen", 10, 1, 0.5, 0,
+                                "orden", 1.0);
+  int r_espacio = tiempos_escribir(&csv, "secuencial", "pc1 karen", 10, 1, 0.5,
+                                   0, "orden", 1.0);
+  int r_comilla = tiempos_escribir(&csv, "secuencial", "pc1", 10, 1, 0.5, 0,
+                                   "\"orden\"", 1.0);
+  r |= tiempos_cerrar(&csv);
+  revisar("tiempos: coma, espacio o comillas dan IO_ERR_ARGUMENTO",
+          r == IO_OK && r_coma == IO_ERR_ARGUMENTO &&
+              r_espacio == IO_ERR_ARGUMENTO && r_comilla == IO_ERR_ARGUMENTO);
+  texto = leer_todo(ruta, &tam);
+  if (texto != NULL) {
+    revisar_csv("tiempos rechazados", texto,
+                "version,equipo,N,p,theta,paso,fase,segundos", 0, 8);
+  }
+  free(texto);
+  remove(ruta);
+
+  ruta_tmp(ruta, sizeof ruta, "no/existe/t.csv");
+  revisar("tiempos: carpeta inexistente da IO_ERR_ABRIR",
+          tiempos_abrir(&csv, ruta) == IO_ERR_ABRIR && csv.f == NULL);
+  revisar("energía: carpeta inexistente da IO_ERR_ABRIR",
+          energia_abrir(&csv, ruta) == IO_ERR_ABRIR && csv.f == NULL);
+}
+
 /* ---- IO6: memoria (se revisa con ASan o con leaks) ---- */
 
 static void test_memoria(void) {
@@ -414,6 +551,7 @@ int main(void) {
   test_formato();
   test_ida_vuelta();
   test_guardar_acc();
+  test_csv();
   test_memoria();
 
   if (rmdir(carpeta) != 0) {

@@ -42,4 +42,44 @@ int leer_particulas(const char *ruta, Particulas *ps);
  */
 int guardar_acc(const char *ruta, const Particulas *ps);
 
+/* ---- tiempos_csv.c ---- */
+
+/*
+ * Un CSV abierto; lo llenan las funciones *_abrir. ruta apunta al texto de
+ * quien llama (no se copia) y solo sirve para los mensajes de error.
+ */
+typedef struct {
+  FILE *f;
+  const char *ruta;
+} ArchivoCsv;
+
+/*
+ * CSV de --timing. Abre ruta y escribe la cabecera
+ * version,equipo,N,p,theta,paso,fase,segundos una sola vez.
+ */
+int tiempos_abrir(ArchivoCsv *csv, const char *ruta);
+
+/*
+ * Una fila por cada (paso, fase). Los reales van con %.17g, que vuelve al
+ * mismo double al leerlos. Si equipo es NULL, el campo queda vacío. Un
+ * texto con coma, comillas o espacios da IO_ERR_ARGUMENTO y no se escribe:
+ * correría las columnas.
+ */
+int tiempos_escribir(ArchivoCsv *csv, const char *version, const char *equipo,
+                     int n, int p, double theta, int paso, const char *fase,
+                     double segundos);
+
+/* Cierra el archivo; csv->f queda en NULL. */
+int tiempos_cerrar(ArchivoCsv *csv);
+
+/* CSV de --energy, con la cabecera paso,cinetica,potencial,total. */
+int energia_abrir(ArchivoCsv *csv, const char *ruta);
+
+/* Una fila por paso; total = cinetica + potencial, con %.17g. */
+int energia_escribir(ArchivoCsv *csv, int paso, double cinetica,
+                     double potencial);
+
+/* Cierra el archivo; csv->f queda en NULL. */
+int energia_cerrar(ArchivoCsv *csv);
+
 #endif /* GRAVITREE_IO_H */
