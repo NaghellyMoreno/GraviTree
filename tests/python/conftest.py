@@ -9,7 +9,6 @@ import pytest
 
 RAIZ = Path(__file__).resolve().parents[2]
 GOLDEN = RAIZ / "tests" / "golden" / "ic_2000.txt"
-BINARIO = RAIZ / "build" / "imprimir_claves"
 
 
 def binario_c(objetivo):
@@ -58,19 +57,12 @@ def pos_golden():
 def referencia_c():
     """(caja, perm, claves ordenadas) de make claves, con las N filas (--todas).
 
-    Si build/imprimir_claves no existe se compila con make; si no hay make o
-    compilador, la prueba se salta con el motivo, en vez de fallar en silencio.
+    build/imprimir_claves sale de binario_c: siempre pasa por make, que solo recompila
+    si algo cambió; sin make o sin compilador, la prueba se salta con el motivo.
     """
-    if not BINARIO.exists():
-        if shutil.which("make") is None:
-            pytest.skip("contra C: no hay make para compilar build/imprimir_claves")
-        r = subprocess.run(
-            ["make", "build/imprimir_claves"], cwd=RAIZ, capture_output=True, text=True
-        )
-        if r.returncode != 0:
-            pytest.skip(f"contra C: no se pudo compilar build/imprimir_claves\n{r.stderr}")
+    binario = binario_c("build/imprimir_claves")
     r = subprocess.run(
-        [str(BINARIO), "--todas", str(GOLDEN)], cwd=RAIZ, capture_output=True, text=True
+        [str(binario), "--todas", str(GOLDEN)], cwd=RAIZ, capture_output=True, text=True
     )
     assert r.returncode == 0, r.stdout + r.stderr
     lineas = r.stdout.splitlines()

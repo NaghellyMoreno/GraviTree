@@ -121,7 +121,7 @@ La base se escribe **dos veces con los mismos nombres y la misma estructura**: e
    | Claves por rango | `void claves_morton(const Particulas *ps, Caja caja, int desde, int hasta, uint64_t *claves)` | `claves_morton(pos, caja, desde, hasta, claves)` |
 
    - **Numba y `uint64`.** Una operación entre `uint64` y un entero con signo da `float64` en Numba y pierde bits. Por eso `morton.py` convierte todo lo que toca la clave, también los desplazamientos, a `np.uint64`.
-   - **Contra C.** `tests/python/test_morton.py` y `test_orden.py` comparan la caja, las 2000 claves y toda `perm` del golden con `build/imprimir_claves --todas` (la herramienta de `make claves`, que sin `--todas` imprime solo 10 filas). Si el binario no existe se compila con `make build/imprimir_claves`; sin `make` ni compilador la prueba se salta con el motivo.
+   - **Contra C.** `tests/python/test_morton.py` y `test_orden.py` comparan la caja, las 2000 claves y toda `perm` del golden con `build/imprimir_claves --todas` (la herramienta de `make claves`, que sin `--todas` imprime solo 10 filas). La prueba llama siempre a `make build/imprimir_claves`, que solo recompila si algo cambió; sin `make` ni compilador se salta con el motivo.
 4. `orden`: devuelve la permutación `perm` que ordena las claves, y `permutar(arreglos, perm)`. Se guarda `perm` para deshacer el orden.
 
    | Función | C (`dominio.h`) | Python (`orden.py`) |
