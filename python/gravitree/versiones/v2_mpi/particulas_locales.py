@@ -76,6 +76,17 @@ def buffers_asegurar(buf, necesario):
         setattr(buf, campo, getattr(nuevos, campo))
 
 
+def crecer(arreglo, filas, conservar):
+    """arreglo si tiene al menos filas filas; si no, uno de max(2·len, filas) filas, con
+    las viejas copiadas al principio si conservar."""
+    if len(arreglo) >= filas:
+        return arreglo
+    nuevo = np.empty((max(2 * len(arreglo), filas),) + arreglo.shape[1:], arreglo.dtype)
+    if conservar:
+        nuevo[: len(arreglo)] = arreglo
+    return nuevo
+
+
 def vistas_asignar(ps, buf, n):
     """Los campos de ps pasan a ser las vistas [:n] de los buffers (n <= capacidad). No
     copia nada; ps.caja no cambia."""

@@ -453,6 +453,8 @@ v2 reparte las partículas por tramos de la curva Morton: cada proceso de MPI ti
 - `motor.py`: `MotorMPI`.
 - `particulas_locales.py`: buffers con capacidad, vistas `[:n]` y el primer reparto.
 - `particion.py`: la bisección de los separadores.
+- `intercambio.py`: la partición y el `Alltoallv` de `ordenar` (sale de `motor.py` para que cada módulo quede corto).
+- `esencial_local.py`: el empaque de la LET y el árbol combinado, sin MPI (E7c los compara bit a bit con la simulación de E7).
 - `calentar.py`: compila la caché de Numba con un solo proceso.
 - `__main__.py`: `python -m mpi4py -m gravitree.versiones.v2_mpi`, o `build/py/gravitree_mpi` con `make py`.
 
@@ -515,6 +517,7 @@ Todo lo de MPI vive ahí: el dominio no importa MPI y `aplicacion` no nombra ver
 - **m. El intercambio de la LET va en `construir_arbol`**, para que `recorrido` sea solo `acc_indices`, como en las otras versiones. **Por eso la `construccion` de v2 no se compara uno a uno con la de v3 y v4:** incluye `celdas_para_caja`, el empaque de la LET y dos árboles (el local y el combinado).
 - **n. Sin `Dup`.** El motor usa `MPI.COMM_WORLD` directamente. `Comm.Free` es colectivo, así que liberar un comunicador propio en `cerrar` rompería la regla de que `cerrar` nunca se comunica.
 - **o. Con p = 1, `ordenar` no llama a `particion_conteo` ni hace intercambio**: el resto del camino (el `Allreduce` de la caja, `claves_morton`, `ordenar_por_clave` y `permutar`) es el mismo.
+- **p. Con p = 1 no hay LET:** el árbol combinado **es** el local, y `locales = arange(n)`, sin reconstruir nada. `aceleraciones` es entonces `acc_indices` con la identidad, que da lo mismo que `acc_rango` (F8).
 
 **Salida con error.** Comprobado con `mpirun -n 2` (paso 0b):
 

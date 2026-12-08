@@ -15,35 +15,29 @@ from mpi4py import MPI
 from gravitree.adaptadores.cli import MAIN_ERR_EJECUCION, MAIN_ERR_PARAMETROS
 from gravitree.aplicacion.medicion import FASE_COMUNICACION, medicion_reloj, medicion_sumar
 from gravitree.aplicacion.parametros import param_extra
+from gravitree.dominio.arbol import EST_N_NODOS, arbol_construir
 from gravitree.dominio.caja import caja_raiz
 from gravitree.dominio.esencial import caja_ajustada
+from gravitree.dominio.fuerzas import acc_indices
 from gravitree.dominio.integrador import drift, kick
 from gravitree.dominio.morton import claves_morton
 from gravitree.dominio.orden import ordenar_por_clave, permutar
-from gravitree.versiones.v2_mpi.particion import contar_menores, particion_conteo
+from gravitree.versiones.v2_mpi.esencial_local import (
+    COLUMNAS_LET,
+    Esencial,
+    combinado_armar,
+    let_empacar,
+)
+from gravitree.versiones.v2_mpi.intercambio import Intercambio, desplazamientos, intercambiar
 from gravitree.versiones.v2_mpi.particulas_locales import (
     PocasParticulas,
     buffers_asegurar,
     buffers_crear,
+    crecer,
     primer_reparto,
-    vistas_asignar,
 )
 
-COLUMNAS = 7  # lo que viaja por partícula en float64: pos (3), v (3) y m (1)
 PARTICIONES = ("conteo",)  # costo llega en el paso 16 (decisión k)
-
-
-def _crecer(arreglo, filas):
-    """arreglo si tiene al menos filas filas; si no, uno nuevo de max(2·len, filas), sin
-    conservar los datos (son buffers de envío y recepción)."""
-    if len(arreglo) >= filas:
-        return arreglo
-    return np.empty((max(2 * len(arreglo), filas),) + arreglo.shape[1:], arreglo.dtype)
-
-
-def _desplazamientos(cuentas):
-    """Dónde empieza el bloque de cada proceso en un Alltoallv."""
-    return np.concatenate([[0], np.cumsum(cuentas)[:-1]])
 
 
 class MotorMPI:
@@ -65,9 +59,11 @@ class MotorMPI:
         self.n_total = 0
         self.buf = buffers_crear(0)  # las partículas locales; ps son vistas [:n]
         self.tmp = buffers_crear(0)  # destino de permutar en _ordenar_local
-        self.envio = np.empty((0, COLUMNAS))
-        self.recibo = np.empty((0, COLUMNAS))
-        self.recibo_perm = np.empty(0, dtype=np.int64)
+        self.intercambio = Intercambio()  # buffers del Alltoallv de ordenar
+        self.esencial = Esencial()  # buffers de la LET y del árbol combinado
+        self.recibo_let = np.empty((0, COLUMNAS_LET))
+        self.combinado = None  # (arbol, pos, m, locales) de construir_arbol
+        self.n_nodos = np.zeros(0, dtype=np.int64)  # del árbol local de cada proceso
 
     def _mpi(self, llamada, *args, **kwargs):
         """Una llamada MPI, medida como comunicación interna."""
@@ -134,55 +130,6 @@ class MotorMPI:
         permutar(ps.perm, orden, 0, n, self.tmp.perm[:n])
         ps.perm[:] = self.tmp.perm[:n]
 
-    def _intercambiar(self, ps):
-        """Partición exacta por conteo y Alltoallv de pos, v, m y perm. Deja en ps las
-        vistas de lo recibido, en el orden de llegada (todavía sin ordenar)."""
-        comm = self.comm
-
-        def contar_global(candidatos):
-            total = np.empty(len(candidatos), dtype=np.int64)
-            self._mpi(comm.Allreduce, contar_menores(ps.claves, candidatos), total, op=MPI.SUM)
-            return total
-
-        def juntar_iguales(iguales):
-            todas = np.empty((self.size, len(iguales)), dtype=np.int64)
-            self._mpi(comm.Allgather, np.ascontiguousarray(iguales), todas)
-            return todas
-
-        envia, _ = particion_conteo(
-            ps.claves, self.n_total, self.size, self.rank, contar_global, juntar_iguales
-        )
-        recibe = np.empty(self.size, dtype=np.int64)
-        self._mpi(comm.Alltoall, envia, recibe)
-
-        n, n_nuevo = ps.n, int(recibe.sum())
-        self.envio = _crecer(self.envio, n)
-        envio = self.envio[:n]
-        envio[:, 0:3] = ps.pos
-        envio[:, 3:6] = ps.v
-        envio[:, 6] = ps.m
-        self.recibo = _crecer(self.recibo, n_nuevo)
-        self.recibo_perm = _crecer(self.recibo_perm, n_nuevo)
-        recibo, recibo_perm = self.recibo[:n_nuevo], self.recibo_perm[:n_nuevo]
-        e, r = envia * COLUMNAS, recibe * COLUMNAS
-        self._mpi(
-            comm.Alltoallv,
-            [envio, (e, _desplazamientos(e)), MPI.DOUBLE],
-            [recibo, (r, _desplazamientos(r)), MPI.DOUBLE],
-        )
-        self._mpi(
-            comm.Alltoallv,
-            [ps.perm, (envia, _desplazamientos(envia)), MPI.INT64_T],
-            [recibo_perm, (recibe, _desplazamientos(recibe)), MPI.INT64_T],
-        )
-
-        buffers_asegurar(self.buf, n_nuevo)
-        vistas_asignar(ps, self.buf, n_nuevo)
-        ps.pos[:] = recibo[:, 0:3]
-        ps.v[:] = recibo[:, 3:6]
-        ps.m[:] = recibo[:, 6]
-        ps.perm[:] = recibo_perm
-
     def ordenar(self, ps):
         """Caja global, orden local, partición e intercambio, y el orden de lo recibido.
         Con p = 1 no hay partición ni intercambio (decisión o)."""
@@ -196,15 +143,57 @@ class MotorMPI:
         caja = self._caja_global(ps)
         self._ordenar_local(ps, caja)
         if self.size > 1:
-            self._intercambiar(ps)
+            intercambiar(self.intercambio, self.comm, self._mpi, ps, self.buf, self.n_total)
             self._ordenar_local(ps, caja)  # mezcla los tramos recibidos
         ps.caja = caja
 
     def construir_arbol(self, ps, arbol):
-        raise NotImplementedError("v2: construir_arbol llega en el paso 11")
+        """El árbol local (el que se devuelve a simulacion), la LET para cada proceso y el
+        árbol combinado de las locales y la LET recibida (decisión d), que se guarda en el
+        motor. Con p = 1 no hay LET: el combinado es el local (decisión p)."""
+        n = ps.n
+        arbol = arbol_construir(arbol, ps.pos, ps.m, ps.claves, ps.caja)
+        if self.size == 1:
+            self.combinado = (arbol, ps.pos, ps.m, np.arange(n, dtype=np.int64))
+            return arbol
+
+        # La caja ajustada y el n_nodos del árbol local de cada proceso: 7 float64.
+        mio = np.array([*caja_ajustada(ps.pos, 0, n), arbol[7][EST_N_NODOS]], dtype=np.float64)
+        todas = np.empty((self.size, 7))
+        self._mpi(self.comm.Allgather, mio, todas)
+        self.n_nodos = todas[:, 6].astype(np.int64)
+
+        envia = np.zeros(self.size, dtype=np.int64)
+        desde = 0
+        for r in range(self.size):  # contiguo por destino, en orden de proceso
+            if r != self.rank:
+                caja_r = tuple(float(x) for x in todas[r, :6])
+                est = self.esencial
+                envia[r] = let_empacar(est, arbol, ps.pos, ps.m, caja_r, self.theta, desde)
+                desde += envia[r]
+        recibe = np.empty(self.size, dtype=np.int64)
+        self._mpi(self.comm.Alltoall, envia, recibe)
+
+        k = int(recibe.sum())
+        self.recibo_let = crecer(self.recibo_let, k, False)
+        recibo = self.recibo_let[:k]
+        e, r = envia * COLUMNAS_LET, recibe * COLUMNAS_LET
+        self._mpi(
+            self.comm.Alltoallv,
+            [self.esencial.envio[:desde], (e, desplazamientos(e)), MPI.DOUBLE],
+            [recibo, (r, desplazamientos(r)), MPI.DOUBLE],
+        )
+        self.combinado = combinado_armar(self.esencial, ps.pos, ps.m, recibo, ps.caja)
+        return arbol
 
     def aceleraciones(self, arbol, ps):
-        raise NotImplementedError("v2: aceleraciones llega en el paso 11")
+        """acc_indices sobre las locales en el árbol combinado; arbol (el local) no se usa."""
+        arbol_c, pos_c, m_c, locales = self.combinado
+        est = self.esencial
+        est.acc = crecer(est.acc, len(m_c), False)
+        acc_c = est.acc[: len(m_c)]
+        acc_indices(arbol_c, pos_c, m_c, locales, 0, ps.n, self.theta, self.eps, acc_c, None)
+        ps.acc[:] = acc_c[locales]
 
     def kick(self, ps, dt_medio):
         kick(ps.v, ps.acc, dt_medio, 0, ps.n)
