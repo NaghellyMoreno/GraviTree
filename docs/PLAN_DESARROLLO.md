@@ -79,7 +79,7 @@ gravitree/
 
 Todas las versiones leen y escriben lo mismo, de modo que un solo script verifica las cinco y otro las grafica.
 
-**Entrada.** Archivo de texto con N filas y 7 columnas separadas por espacios: `x y z vx vy vz m`. Las líneas que empiezan con `#` son comentarios. Se trabaja en doble precisión; la única excepción es el kernel de fuerzas de CUDA, en `float`, y se documenta.
+**Entrada.** Archivo de texto con N filas y 7 columnas separadas por espacios: `x y z vx vy vz m`. Las líneas que empiezan con `#` son comentarios. Se trabaja en doble precisión; la única excepción es v5 CUDA, con el kernel de fuerzas en precisión mixta: dx = p − x_i y la acumulación de aceleraciones en double; |d|², la raíz, la división y f·dx en float (sección 8).
 
 **Parámetros comunes:**
 
@@ -202,7 +202,7 @@ Cada fase termina con un criterio de salida verificable y una etiqueta en git. L
 ### Fase 6 · Medición y análisis
 
 - Escalado con p = 1, 2, 4, 6, 8, 12 y 16 en los equipos de escritorio (6 núcleos y 12 hilos), incluido el efecto de usar más procesos que núcleos.
-- Desglose por fase en la GPU.
+- Desglose por fase en la GPU, y el costo de la precisión mixta del kernel de fuerzas de v5 frente a todo en `float` (sección 8).
 - Gráficas de speedup, eficiencia y fases con `tools/graficas.py` y la página `web/resultados.html`.
 - Análisis de dónde se aplanan las curvas: núcleos físicos frente a hilos virtuales, ancho de banda de memoria y fracción secuencial.
 
@@ -247,7 +247,7 @@ La verificación de correctitud nunca se considera extensión.
 
 | θ | Criterio |
 | --- | --- |
-| θ = 0 | Error máximo < 10⁻¹⁰ (10⁻⁵ en CUDA por usar `float`) |
+| θ = 0 | Error máximo < 10⁻¹⁰ (10⁻⁵ en CUDA, por la precisión mixta de su kernel de fuerzas) |
 | 0 < θ ≤ 0,5 | Mediana < 10⁻² |
 | 0,5 < θ ≤ 0,7 | Mediana < 2·10⁻² |
 | 0,7 < θ ≤ 1 | Mediana < 5·10⁻² |
@@ -310,7 +310,19 @@ Medido con N = 2 000 (`resultados/verificacion_openmp.csv` y `verificacion_pthre
 
 - **v1 multiprocessing:** como v3 y v4, porque usa el mismo árbol global.
 - **v2 MPI:** cada proceso usa su árbol local y el árbol esencial, no el global, así que la aceptación de celdas no es la misma que en la secuencial. Con θ > 0 se compara como en la prueba E2 del dominio: la mediana y el p99 del error frente a la suma directa tienen que ser ≤ 1,1× los de la secuencial. Con θ = 0, el error máximo frente a la suma directa tiene que ser < 10⁻¹⁰.
-- **v5 CUDA:** con θ = 0, < 10⁻⁵, por usar `float`. Su comparación con la secuencial se fija cuando se mida.
+- **v5 CUDA:** kernel de fuerzas en precisión mixta: dx = p − x_i y la acumulación de aceleraciones en double; |d|², la raíz, la división y f·dx en float. El criterio es el de la tabla: con θ = 0, error máximo < 10⁻⁵ con `verifica.py --float`. Su comparación con la secuencial se fija cuando se mida.
+
+  La variante se eligió midiendo con NumPy en `float32` la suma directa (θ = 0) de las tres distribuciones con N = 2 000. En la tabla va el peor caso de las tres:
+
+  | Qué va en `double` | Error máximo | Margen frente a 10⁻⁵ |
+  | --- | --- | --- |
+  | Nada (todo en `float`) | 7,7·10⁻⁶ | 1,3× |
+  | La suma (posiciones y resta en `float`) | 7,3·10⁻⁶ | 1,4× |
+  | La resta (suma en `float`) | 2,9·10⁻⁶ | 3,4× |
+  | La resta y la suma (la elegida) | 3,6·10⁻⁷ | 27× |
+  | Todo (como C) | 1,3·10⁻¹⁴ (la suma directa de v5 en `double` contra NumPy) | — |
+
+  Con posiciones en `float` (error de ~6·10⁻⁸) y vecinos a distancia ε = 0,01, `dx` ya tiene un error relativo de ~6·10⁻⁶; y el error de una suma en `float` crece con N. En la T4 el `double` va 32 veces más lento que el `float`: el costo de la precisión mixta frente a todo en `float` se mide en la fase 6.
 
 **v1:** su matriz (`resultados/verificacion_multiprocessing.csv`, p ∈ {1, 2, 4, 6} y las tres estrategias, con la secuencial de Python como referencia) da 423 filas que pasan, 0 que fallan y 315 informativas, con diferencia 0 frente a la secuencial en todas (detalle en `ALGORITMO.md`, «Plan de paralelización de v1»). La de v2 será su verificación cuando exista.
 
