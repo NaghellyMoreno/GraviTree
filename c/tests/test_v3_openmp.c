@@ -27,7 +27,8 @@
  *      grupos repetidos que obligan a crecer la memoria del árbol.
  *  O6. el ejecutable con --medir-reserva imprime en stderr la línea
  *      reserva_nivel,…,construccion,…,fraccion,… con la fracción en (0, 1);
- *      sin la opción, no la imprime.
+ *      sin la opción, no la imprime; con un valor (--medir-reserva 0)
+ *      termina con código 2, como v4.
  *
  * Las partículas se generan con semilla fija (sin io), con splitmix64 y
  * uniforme01 de apoyo/generadores, en el orden del archivo (perm identidad).
@@ -482,6 +483,13 @@ static void prueba_medir_reserva(void) {
   codigo = correr_v3("", linea, sizeof linea, &veces);
   revisar("O6 sin la opción: código 0 y ninguna línea reserva_nivel",
           codigo == 0 && veces == 0);
+
+  /* La opción no lleva valor: «0» no la desactiva, es un error. */
+  codigo = correr_v3("--medir-reserva 0", linea, sizeof linea, &veces);
+  char texto[128];
+  snprintf(texto, sizeof texto,
+           "O6 --medir-reserva 0: termina con código 2 (dio %d)", codigo);
+  revisar(texto, codigo == 2);
 }
 
 int main(void) {

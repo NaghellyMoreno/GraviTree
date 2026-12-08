@@ -130,6 +130,12 @@ static void fijar_schedule(const Parametros *par) {
 }
 
 static void v3_iniciar(const Parametros *par) {
+  /* Opción sin valor: cli la guarda como "1"; si no se pasó, NULL. */
+  const char *medir = param_extra(par, "medir-reserva", NULL);
+  if (medir != NULL && strcmp(medir, "1") != 0) {
+    fprintf(stderr, "openmp: --medir-reserva no lleva valor: \"%s\"\n", medir);
+    exit(SALIDA_PARAMETROS);
+  }
   estado.theta = par->theta;
   estado.eps = par->eps;
   estado.hilos = par->p;
@@ -138,8 +144,7 @@ static void v3_iniciar(const Parametros *par) {
   fijar_schedule(par);
   estado.hist = reservar((size_t)par->p * RADIX_DIGITOS * sizeof(int));
   estado.totales = reservar((size_t)par->p * 4 * sizeof(double));
-  /* Opción sin valor: cli la guarda como "1"; si no se pasó, NULL. */
-  estado.medir_reserva = param_extra(par, "medir-reserva", NULL) != NULL;
+  estado.medir_reserva = medir != NULL;
   estado.t_reserva = 0.0;
   estado.t_construccion = 0.0;
 }

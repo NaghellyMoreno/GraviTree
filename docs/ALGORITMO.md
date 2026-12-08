@@ -45,7 +45,7 @@ En Plummer se descarta el 1 % exterior de la masa. El archivo golden es `tests/g
 | `--particion` | v2 MPI | `conteo`, `costo` | `conteo` (pasa a `costo` cuando exista) |
 | `--schedule` | v3 OpenMP | `static`, `dynamic` | `dynamic` |
 | `--chunk` | v3 OpenMP y v4 pthreads | entero > 0 | `64` |
-| `--medir-reserva` | v3 OpenMP y v4 pthreads | sin valor | no mide |
+| `--medir-reserva` | v3 OpenMP y v4 pthreads | sin valor (con un valor termina con código 2) | no mide |
 | `--block` | v5 CUDA | hilos por bloque | `128` |
 | `--ordenar` / `--no-ordenar` | v5 CUDA | sin valor | ordena; `--no-ordenar` lo desactiva |
 
@@ -362,5 +362,5 @@ v4 copia el plan de v3 fase por fase: los mismos trozos, en el mismo orden y con
 - **Cómo reparte v4.** `iniciar` crea p − 1 trabajadores que viven toda la simulación; el principal es el hilo 0 y también trabaja. Cada fila de la tabla es una tarea: el principal la escribe en el estado privado, todos cruzan la barrera (que publica la tarea), cada uno hace su parte y todos cruzan la barrera otra vez (la barrera implícita al final de un `omp parallel`). Lo secuencial lo hace el principal entre dos tareas, con los trabajadores esperando en la barrera, igual que en v3 fuera de las regiones. `cerrar` publica `TAREA_TERMINAR` y une los hilos con `pthread_join`.
 - **Barrera propia.** macOS no tiene `pthread_barrier_t`. `c/src/versiones/barrera.c` usa un mutex, una variable de condición, la cuenta de llegados y un contador de generación: el último en llegar cambia la generación y despierta a todos, y los demás esperan en un `while` hasta que cambie. La generación evita que un hilo que despierta tarde confunda la barrera siguiente con la actual; el `while` cubre los despertares espurios.
 - **Cola de trozos.** `c/src/versiones/cola.c`: `cola_tomar` hace `atomic_fetch_add(&siguiente, chunk)`, así que dos hilos nunca reciben el mismo trozo. El contador es `long long` para que no se desborde con N cerca de `INT_MAX`.
-- **Opciones de v4.** `--chunk` (entero > 0, 64 por defecto) y `--medir-reserva`. v4 acepta `--medir-reserva` solo sin valor (`"1"`); con cualquier otro valor (`--medir-reserva 0`) termina con código 2, como un `--chunk` inválido.
+- **Opciones de v4.** `--chunk` (entero > 0, 64 por defecto) y `--medir-reserva`. v3 y v4 aceptan `--medir-reserva` solo sin valor (`"1"`); con cualquier otro valor (`--medir-reserva 0`) terminan con código 2, como un `--chunk` inválido.
 - **Pruebas.** `c/tests/test_v4_pthreads.c` (`make test-v4`): P1–P6, las de v3 contra `motor_secuencial` con p de 1 a 4; T1, la barrera con 2, 3 y 8 hilos y 10 000 cruces; T2, la cola con 8 hilos y chunk ∈ {1, 7, 64, N} (cada índice una sola vez) y `aceleraciones` bit a bit con esos chunks; T3, `iniciar`/`cerrar` repetidos con p distinto, contando los hilos del proceso. `make tsan-v4` corre las mismas pruebas y el ejecutable con ThreadSanitizer. T4, de punta a punta: `tests/python/test_contra_versiones.py` corre secuencial, v3 y v4 sobre el golden (θ = 0 y 0,5, `--energy`) y exige que `verifica.py` pase.
