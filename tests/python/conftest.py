@@ -12,6 +12,41 @@ GOLDEN = RAIZ / "tests" / "golden" / "ic_2000.txt"
 BINARIO = RAIZ / "build" / "imprimir_claves"
 
 
+def binario_c(objetivo):
+    """Ruta del binario de C `objetivo` (relativo a la raíz), compilado con make si no existe.
+
+    Si no hay make o la compilación falla, la prueba se salta con el motivo, en vez de
+    fallar en silencio.
+    """
+    ruta = RAIZ / objetivo
+    if not ruta.exists():
+        if shutil.which("make") is None:
+            pytest.skip(f"contra C: no hay make para compilar {objetivo}")
+        r = subprocess.run(["make", objetivo], cwd=RAIZ, capture_output=True, text=True)
+        if r.returncode != 0:
+            pytest.skip(f"contra C: no se pudo compilar {objetivo}\n{r.stderr}")
+    return ruta
+
+
+@pytest.fixture(scope="session")
+def secuencial_c():
+    """build/cc/gravitree_secuencial: el ejecutable de C, para comparar su --dump-acc (C1)."""
+    return binario_c("build/cc/gravitree_secuencial")
+
+
+@pytest.fixture(scope="session")
+def contar_arbol_c():
+    """build/cc/contar_arbol: nodos e interacciones de C (C2)."""
+    return binario_c("build/cc/contar_arbol")
+
+
+@pytest.fixture(scope="session")
+def golden():
+    """(pos N×3, m) del golden, en el orden del archivo."""
+    datos = np.loadtxt(GOLDEN, comments="#")
+    return np.ascontiguousarray(datos[:, :3]), np.ascontiguousarray(datos[:, 6])
+
+
 @pytest.fixture(scope="session")
 def pos_golden():
     """x, y, z del golden como matriz N×3 contigua (io todavía no existe en Python)."""
