@@ -6,7 +6,9 @@ Si se pasa --energy, revisa además la deriva de energía del CSV.
 
 Umbrales (docs/PLAN_DESARROLLO.md, sección 8):
 - θ = 0: error relativo máximo < 1e-10 (< 1e-5 con --float, para CUDA).
-- θ > 0: mediana del error relativo < 1e-2.
+- θ > 0: mediana del error relativo, con un límite según θ (el error aceptable crece
+  con θ): < 1e-2 hasta θ = 0,5; < 2e-2 hasta 0,7; < 5e-2 hasta 1. Con θ > 1 es
+  informativa.
 - --energy: max_t |E_t − E_0| / |E_0| < 1e-3.
 
 Código de salida: 0 si todo pasa, 1 si algo falla y 2 si un archivo no sirve.
@@ -24,7 +26,11 @@ import numpy as np
 
 UMBRAL_EXACTO = 1e-10  # θ = 0, float64
 UMBRAL_EXACTO_FLOAT = 1e-5  # θ = 0, kernel de fuerzas en float (CUDA)
-UMBRAL_MEDIANA = 1e-2  # θ > 0
+# Límite de la mediana para θ > 0: pares (θ máximo, límite) en orden creciente. Cada θ
+# usa el primer par con θ ≤ θ máximo; con θ > 1 la mediana es informativa. Cada límite
+# deja al menos 1,5× sobre la mediana de la versión secuencial en las tres
+# distribuciones con N = 2000 (docs/PLAN_DESARROLLO.md, sección 8).
+LIMITES_MEDIANA = ((0.5, 1e-2), (0.7, 2e-2), (1.0, 5e-2))
 UMBRAL_ENERGIA = 1e-3  # deriva máxima de la energía total
 
 # Memoria de cada arreglo temporal de bloque×N×3 float64 en acc_referencia.
@@ -108,6 +114,14 @@ def deriva_energia(total):
     return float(np.max(np.abs(total - total[0])) / abs(total[0]))
 
 
+def limite_mediana(theta):
+    """Límite de la mediana del error relativo para θ > 0, o None si es informativa (θ > 1)."""
+    for theta_max, limite in LIMITES_MEDIANA:
+        if theta <= theta_max:
+            return limite
+    return None
+
+
 def comprobaciones(err, theta, en_float, deriva=None):
     """Filas (nombre, valor, umbral, pasa). umbral y pasa son None en las informativas."""
     mediana = float(np.median(err))
@@ -121,8 +135,10 @@ def comprobaciones(err, theta, en_float, deriva=None):
             ("error relativo: máximo", maximo, umbral, maximo < umbral),
         ]
     else:
+        limite = limite_mediana(theta)
+        pasa = None if limite is None else mediana < limite
         filas = [
-            ("error relativo: mediana", mediana, UMBRAL_MEDIANA, mediana < UMBRAL_MEDIANA),
+            ("error relativo: mediana", mediana, limite, pasa),
             ("error relativo: p99", p99, None, None),
             ("error relativo: máximo", maximo, None, None),
         ]
