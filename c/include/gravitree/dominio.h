@@ -249,4 +249,37 @@ void kick(Particulas *ps, double dt_medio, int desde, int hasta);
 /* x += v · dt */
 void drift(Particulas *ps, double dt, int desde, int hasta);
 
+/* ---- energia.c ---- */
+
+/*
+ * Energías parciales sobre [desde, hasta), con G = 1: cada función devuelve
+ * la suma de su rango y quien llama suma los rangos. El potencial usa el
+ * mismo núcleo suavizado que fuerzas: φ_i = −Σ_{j≠i} m_j / √(r² + ε²).
+ */
+
+/*
+ * Con N <= ENERGIA_N_DIRECTA, simulacion calcula el potencial con
+ * potencial_directa (exacto, O(N²)); con más, con potencial_bh y el θ de la
+ * corrida. Ver docs/ALGORITMO.md, módulo `energia`.
+ */
+#define ENERGIA_N_DIRECTA 5000
+
+/* Σ ½·m_i·|v_i|² para i en [desde, hasta). */
+double cinetica(const Particulas *ps, int desde, int hasta);
+
+/*
+ * −½ Σ_{i∈[desde,hasta)} Σ_{j≠i} m_i·m_j / √(r² + ε²), sobre las N fuentes.
+ * Con ε = 0 y r = 0 el término no se suma.
+ */
+double potencial_directa(const Particulas *ps, int desde, int hasta,
+                         double eps);
+
+/*
+ * ½ Σ_{i∈[desde,hasta)} m_i·φ_i, con φ_i por el mismo recorrido sin pila y
+ * el mismo celda_aceptable que acc_particula. Con θ = 0 es igual a
+ * potencial_directa.
+ */
+double potencial_bh(const Arbol *a, const Particulas *ps, int desde, int hasta,
+                    double theta, double eps);
+
 #endif /* GRAVITREE_DOMINIO_H */
