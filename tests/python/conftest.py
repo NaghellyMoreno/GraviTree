@@ -13,18 +13,19 @@ BINARIO = RAIZ / "build" / "imprimir_claves"
 
 
 def binario_c(objetivo):
-    """Ruta del binario de C `objetivo` (relativo a la raíz), compilado con make si no existe.
+    """Ruta del binario de C `objetivo` (relativo a la raíz), siempre a través de make.
 
+    Se llama a make aunque el binario exista: make solo recompila si cambió una fuente
+    o un encabezado, así que no cuesta nada y evita comparar contra un binario viejo.
     Si no hay make o la compilación falla, la prueba se salta con el motivo, en vez de
     fallar en silencio.
     """
+    if shutil.which("make") is None:
+        pytest.skip(f"contra C: no hay make para compilar {objetivo}")
+    r = subprocess.run(["make", objetivo], cwd=RAIZ, capture_output=True, text=True)
+    if r.returncode != 0:
+        pytest.skip(f"contra C: no se pudo compilar {objetivo}\n{r.stderr}")
     ruta = RAIZ / objetivo
-    if not ruta.exists():
-        if shutil.which("make") is None:
-            pytest.skip(f"contra C: no hay make para compilar {objetivo}")
-        r = subprocess.run(["make", objetivo], cwd=RAIZ, capture_output=True, text=True)
-        if r.returncode != 0:
-            pytest.skip(f"contra C: no se pudo compilar {objetivo}\n{r.stderr}")
     return ruta
 
 
