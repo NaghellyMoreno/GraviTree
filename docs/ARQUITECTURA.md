@@ -34,12 +34,12 @@ gravitree/
 │   ├── adaptadores/                 io_texto.py  tiempos_csv.py  cli.py
 │   └── versiones/                   secuencial.py  v1_multiprocessing/  v2_mpi/
 ├── c/
-│   ├── include/gravitree/           dominio.h (también prefijas, scan, esencial, energia e integrador)  arbol.h  motor.h (puerto)  medicion.h  versiones.h (los Motor de cada versión)  io.h
+│   ├── include/gravitree/           dominio.h (también prefijas, scan, esencial, energia e integrador)  arbol.h  motor.h (puerto)  simulacion.h (puerto Salidas y simulacion_ejecutar)  medicion.h  versiones.h (los Motor de cada versión)  io.h  cli.h (cli_leer y main_gravitree)
 │   ├── src/dominio/                 caja.c  morton.c  orden.c  scan.c  prefijas.c  arbol.c  fuerzas.c  esencial.c  energia.c  integrador.c
 │   ├── src/aplicacion/              parametros.c  simulacion.c  medicion.c
 │   ├── src/adaptadores/             io.c  tiempos_csv.c  cli.c
-│   ├── src/versiones/               secuencial.c  v3_openmp.c  v4_pthreads.c  barrera.c
-│   └── tests/                       test_dominio.c  test_parametros.c  test_prefijas.c  test_arbol.c  test_fuerzas.c  test_esencial.c  test_integrador.c  test_energia.c  test_io.c  test_medicion.c  test_versiones.c  apoyo/ (generadores y estadística, comunes a las pruebas)
+│   ├── src/versiones/               secuencial.c  main_secuencial.c  v3_openmp.c  v4_pthreads.c  barrera.c
+│   └── tests/                       test_dominio.c  test_parametros.c  test_prefijas.c  test_arbol.c  test_fuerzas.c  test_esencial.c  test_integrador.c  test_energia.c  test_io.c  test_medicion.c  test_versiones.c  test_simulacion.c  test_cli.c  apoyo/ (generadores y estadística, comunes a las pruebas)
 ├── cuda/                            v5: gravitree.cu + GraviTree_CUDA.ipynb (Colab)
 ├── tools/                           genera.py  verifica.py  graficas.py
 ├── tests/                           golden/  python/ (pytest por capa)
@@ -164,6 +164,37 @@ const char *param_extra(const Parametros *par, const char *clave, const char *po
 
 **Por qué esta división.** `ordenar` va aparte de `construir_arbol` porque es la fase que más cambia entre versiones (`qsort` en la secuencial, radix por rangos en OpenMP y pthreads, `thrust::sort_by_key` en CUDA, redistribución entre procesos en MPI) y porque se mide por separado. `kick` y `drift` van aparte para que `simulacion`, y no cada versión, sea dueña del leapfrog.
 
+## El puerto `Salidas` y el ejecutable
+
+`simulacion` es capa de aplicación: no puede llamar a `io` ni a `tiempos_csv`, que son adaptadores. Entrega sus resultados por un segundo puerto, `Salidas` (`c/include/gravitree/simulacion.h`), un struct de punteros a función más un `void *ctx` que se pasa tal cual a cada llamada:
+
+```c
+typedef struct {
+    void *ctx;
+    int (*guardar_acc)(void *ctx, const Particulas *ps);                           /* --dump-acc, paso 0 */
+    int (*escribir_energia)(void *ctx, int paso, double cinetica, double potencial); /* --energy */
+    int (*escribir_tiempo)(void *ctx, int paso, const char *fase, double segundos);  /* --timing */
+} Salidas;
+
+int simulacion_ejecutar(const Motor *m, const Parametros *par, Particulas *ps, const Salidas *sal);
+```
+
+- Un puntero en `NULL` es una salida que no se pidió: `simulacion` no la llama, y tampoco hace el `reunir` ni el cálculo de energía que la acompañan. `sal` entero puede ser `NULL`.
+- Cada función devuelve 0 o un código de error. Con el primer error, `simulacion` deja de simular, igual llama a `cerrar`, libera el árbol y devuelve ese código.
+- `guardar_acc` recibe las partículas en orden Morton; `ps->perm` da la fila del archivo. `fase` es un nombre de `medicion_nombre`.
+- `escribir_tiempo` lleva solo lo que cambia por fila. Las columnas fijas del CSV (`version`, `equipo`, `N`, `p`, `theta`) las pone quien implementa el puerto.
+
+**Quién lo implementa.** `main_gravitree(const Motor *m, int argc, char **argv)` (`cli.c`, declarada en `cli.h`) es el programa común a todas las versiones: `cli_leer` → `leer_particulas` → abre los CSV pedidos → `simulacion_ejecutar` con un `Salidas` hecho con `guardar_acc`, `energia_escribir` y `tiempos_escribir` → cierra todo y libera. Devuelve 0, 1 si falla la lectura, una escritura o un cierre, y 2 si los parámetros no son válidos. `version` es `m->nombre`.
+
+Cada versión tiene un `main` de una línea que solo elige su `Motor`; v3 y v4 agregan el suyo igual:
+
+```c
+/* c/src/versiones/main_secuencial.c */
+int main(int argc, char **argv) { return main_gravitree(&motor_secuencial, argc, argv); }
+```
+
+`make secuencial` lo compila en `build/cc/gravitree_secuencial`, con `-DNDEBUG`. Las pruebas (`test_simulacion.c`) implementan un `Salidas` falso que guarda en memoria.
+
 ## El paso de tiempo: `simulacion` orquesta el leapfrog
 
 `simulacion` es la única que conoce el orden *kick–drift–kick*. Cronometra cada llamada al `Motor` por separado y la anota en la fase del CSV de `--timing` (tabla en `docs/ALGORITMO.md`).
@@ -185,6 +216,8 @@ cerrar()
 ```
 
 `simulacion` revisa `reunir != NULL` (o `is not None`) antes de llamarla; no pregunta qué versión es.
+
+**Filas de `--timing`.** Cinco por paso, una por fase y en el orden de `medicion_nombre`, con `comunicacion` en 0 si no hubo. `paso = 0` es el cálculo inicial (sin *kick*, así que su `integracion` es 0) y `1..steps` son los demás. El `reunir` final se suma a la `comunicacion` del último paso, por eso las filas de un paso se escriben al empezar el siguiente.
 
 **La energía no se cronometra.** Calcular la energía, y la llamada a `reunir` que necesita, no entra en ninguna fase. Igual con el `--dump-acc` del paso 0, que es solo para verificar. Las mediciones de escalado (`make bench`) se corren **sin `--energy`**.
 
