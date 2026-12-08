@@ -1,23 +1,54 @@
 /*
  * v3_openmp.c: Motor OpenMP de GraviTree (v3).
  *
- * Capa 4 (versiones). Solo reparte rangos [desde, hasta) del dominio entre
- * hilos; el algoritmo está en c/src/dominio/. Sin variables globales: el
- * número de hilos lo guarda OpenMP (omp_set_num_threads).
+ * Capa 4 (versiones). Tiene la misma forma que el Motor secuencial, pero
+ * reparte los rangos [desde, hasta) del dominio entre hilos de OpenMP; el
+ * algoritmo está en c/src/dominio/. Se compila con $(OMPCC) -fopenmp.
  *
- * Por ahora: ordenar. Ver docs/ALGORITMO.md, módulo `orden`.
+ * El Motor no tiene parámetro de contexto, así que theta, eps y los buffers
+ * de ordenar viven en un único estado privado static de este archivo (ver
+ * CLAUDE.md). El número de hilos y el schedule de aceleraciones los guarda
+ * OpenMP (omp_set_num_threads, omp_set_schedule). Las funciones llevan el
+ * prefijo v3_ (los nombres omp_ son de OpenMP); solo se exporta motor_openmp.
+ *
+ * En paralelo: ordenar, aceleraciones, kick y drift. construir_arbol llama
+ * todavía a arbol_construir en un solo hilo; su versión por niveles es el
+ * paso siguiente.
  */
-#include "v3_openmp.h"
+#include "gravitree/arbol.h"
+#include "gravitree/dominio.h"
+#include "gravitree/motor.h"
+#include "gravitree/versiones.h"
 
+#include <limits.h>
 #include <omp.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 /* Columnas de Particulas que se reordenan: posición, velocidad, acc y masa. */
 #define N_COLUMNAS 10
 
+/* Opción inválida: termina con el código de MAIN_ERR_PARAMETROS (cli.h). */
+#define SALIDA_PARAMETROS 2
+
 /* El radix termina en los arreglos de entrada solo si hace pasadas pares. */
 _Static_assert(RADIX_PASADAS % 2 == 0, "el radix debe hacer pasadas pares");
+
+typedef struct {
+  double theta, eps;
+  int hilos; /* par->p: tamaño de los equipos de OpenMP */
+  int *hist; /* hilos × RADIX_DIGITOS: un histograma por hilo */
+  /* Buffers de ordenar para `capacidad` partículas: se reservan en el
+   * primer uso y solo crecen, para no hacer malloc en cada paso. */
+  int capacidad;
+  uint64_t *claves_aux; /* destino de las pasadas pares del radix */
+  int *orden;           /* orden de este paso, sobre el orden de entrada */
+  int *orden_aux;       /* destino del radix; luego, perm compuesta */
+  double *aux;          /* destino de permutar, antes de copiar de vuelta */
+} Estado;
+
+static Estado estado;
 
 static void *reservar(size_t bytes) {
   void *p = malloc(bytes);
@@ -27,35 +58,97 @@ static void *reservar(size_t bytes) {
   return p;
 }
 
+/* Libera los buffers de ordenar; sirve dos veces seguidas. */
+static void liberar_buffers(void) {
+  free(estado.claves_aux);
+  free(estado.orden);
+  free(estado.orden_aux);
+  free(estado.aux);
+  estado.claves_aux = NULL;
+  estado.orden = NULL;
+  estado.orden_aux = NULL;
+  estado.aux = NULL;
+  estado.capacidad = 0;
+}
+
+/* Asegura buffers para n partículas (no hace falta conservar nada). */
+static void asegurar_buffers(int n) {
+  if (n <= estado.capacidad) {
+    return;
+  }
+  liberar_buffers();
+  size_t k = (size_t)n;
+  estado.claves_aux = reservar(k * sizeof(uint64_t));
+  estado.orden = reservar(k * sizeof(int));
+  estado.orden_aux = reservar(k * sizeof(int));
+  estado.aux = reservar(k * sizeof(double));
+  estado.capacidad = n;
+}
+
 /*
  * Trozo [desde, hasta) del hilo t entre nt hilos: partes casi iguales y
  * contiguas, en el orden de los hilos. Con n < nt, algunos trozos quedan
- * vacíos. Se usa el mismo reparto en todas las fases de una región, así cada
- * hilo trabaja siempre sobre las mismas posiciones.
+ * vacíos. Dentro de una región se usa siempre el mismo reparto, así cada
+ * hilo trabaja sobre las mismas posiciones en todas las fases.
  */
 static void trozo(int n, int t, int nt, int *desde, int *hasta) {
   *desde = (int)((long long)n * t / nt);
   *hasta = (int)((long long)n * (t + 1) / nt);
 }
 
+/* --schedule (static o dynamic) y --chunk (entero > 0), de docs/ALGORITMO.md.
+ */
+static void fijar_schedule(const Parametros *par) {
+  const char *tipo = param_extra(par, "schedule", "dynamic");
+  const char *texto = param_extra(par, "chunk", "64");
+
+  omp_sched_t sched;
+  if (strcmp(tipo, "static") == 0) {
+    sched = omp_sched_static;
+  } else if (strcmp(tipo, "dynamic") == 0) {
+    sched = omp_sched_dynamic;
+  } else {
+    fprintf(stderr, "openmp: --schedule debe ser static o dynamic: \"%s\"\n",
+            tipo);
+    exit(SALIDA_PARAMETROS);
+  }
+
+  char *fin;
+  long chunk = strtol(texto, &fin, 10);
+  if (fin == texto || *fin != '\0' || chunk <= 0 || chunk > INT_MAX) {
+    fprintf(stderr, "openmp: --chunk debe ser un entero > 0: \"%s\"\n", texto);
+    exit(SALIDA_PARAMETROS);
+  }
+  omp_set_schedule(sched, (int)chunk);
+}
+
+static void v3_iniciar(const Parametros *par) {
+  estado.theta = par->theta;
+  estado.eps = par->eps;
+  estado.hilos = par->p;
+  omp_set_dynamic(0); /* exactamente p hilos: OpenMP no los puede reducir */
+  omp_set_num_threads(par->p);
+  fijar_schedule(par);
+  estado.hist = reservar((size_t)par->p * RADIX_DIGITOS * sizeof(int));
+}
+
 /*
- * Radix sort LSD en paralelo de (claves, orden), 8 pasadas de 8 bits.
- * claves_aux y orden_aux son espacio de trabajo de n elementos. Como las
- * pasadas son pares, el resultado queda en claves y orden.
+ * Radix sort LSD en paralelo de (claves, orden), 8 pasadas de 8 bits, con
+ * claves_aux y orden_aux de destino. Como las pasadas son pares, el resultado
+ * queda en claves y orden.
  *
  * En cada pasada:
  *  1. cada hilo cuenta los dígitos de su trozo (radix_histograma);
- *  2. un solo hilo hace el scan en orden (dígito, hilo): inicio[t][d] es
- *     cuántas claves van antes que las del hilo t con dígito d;
+ *  2. un solo hilo hace el scan en orden (dígito, hilo): hist[t][d] pasa a
+ *     ser cuántas claves van antes que las del hilo t con dígito d;
  *  3. cada hilo copia su trozo a esas posiciones (radix_dispersar).
  * El orden (dígito, hilo) y el recorrido en orden de cada trozo hacen la
  * pasada estable: con claves iguales gana el índice menor, como en qsort.
  */
-static void radix_paralelo(uint64_t *claves, int *orden, uint64_t *claves_aux,
-                           int *orden_aux, int n) {
-  int max_hilos = omp_get_max_threads();
-  /* Histograma del hilo t: hist[t * RADIX_DIGITOS + d]. */
-  int *hist = reservar((size_t)max_hilos * RADIX_DIGITOS * sizeof(int));
+static void radix_paralelo(uint64_t *claves, int *orden, int n) {
+  uint64_t *claves_aux = estado.claves_aux;
+  int *orden_aux = estado.orden_aux;
+  int *hist = estado.hist;
 
 #pragma omp parallel
   {
@@ -93,17 +186,17 @@ static void radix_paralelo(uint64_t *claves, int *orden, uint64_t *claves_aux,
 #pragma omp barrier
     }
   }
-  free(hist);
 }
 
-void openmp_ordenar(Particulas *ps) {
+static void v3_ordenar(Particulas *ps) {
   int n = ps->n;
+  asegurar_buffers(n);
+  int *orden = estado.orden;
+  int *orden_aux = estado.orden_aux;
+  double *aux = estado.aux;
+
   /* Secuencial, O(N): mínimo y máximo de cada eje. */
   ps->caja = caja_raiz(ps);
-
-  uint64_t *claves_aux = reservar((size_t)n * sizeof(uint64_t));
-  int *orden = reservar((size_t)n * sizeof(int));
-  int *orden_aux = reservar((size_t)n * sizeof(int));
 
   /* 1. Claves Morton: cada hilo, su trozo; orden empieza en la identidad. */
 #pragma omp parallel
@@ -117,11 +210,9 @@ void openmp_ordenar(Particulas *ps) {
   } /* barrera implícita al final de la región */
 
   /* 2. Radix: ps->claves queda ordenada y orden[k] = posición anterior. */
-  radix_paralelo(ps->claves, orden, claves_aux, orden_aux, n);
-  free(claves_aux);
+  radix_paralelo(ps->claves, orden, n);
 
   /* 3. Reordenar las columnas y componer perm. */
-  double *aux = reservar((size_t)n * sizeof(double));
   double *columnas[N_COLUMNAS] = {ps->x,  ps->y,  ps->z,  ps->vx, ps->vy,
                                   ps->vz, ps->ax, ps->ay, ps->az, ps->m};
 #pragma omp parallel
@@ -149,8 +240,61 @@ void openmp_ordenar(Particulas *ps) {
       ps->perm[k] = orden_aux[k];
     }
   }
-
-  free(aux);
-  free(orden);
-  free(orden_aux);
 }
+
+/* Por ahora en un solo hilo: la construcción por niveles es el paso siguiente.
+ */
+static void v3_construir_arbol(const Particulas *ps, Arbol *a) {
+  arbol_construir(a, ps);
+}
+
+/*
+ * El costo de cada partícula depende de cuántas celdas abre: las de zonas
+ * densas cuestan más. schedule(runtime) usa el que fijó iniciar con --schedule
+ * y --chunk (dynamic, 64 por defecto) para repartir ese desbalance. Cada i
+ * escribe solo ps->ax/ay/az[i]: no hay carreras.
+ */
+static void v3_aceleraciones(const Arbol *a, Particulas *ps) {
+  int n = ps->n;
+#pragma omp parallel for schedule(runtime)
+  for (int i = 0; i < n; i++) {
+    acc_rango(a, ps, i, i + 1, estado.theta, estado.eps, NULL);
+  }
+}
+
+/* kick y drift cuestan lo mismo en cada partícula: un trozo fijo por hilo. */
+static void v3_kick(Particulas *ps, double dt_medio) {
+#pragma omp parallel
+  {
+    int desde, hasta;
+    trozo(ps->n, omp_get_thread_num(), omp_get_num_threads(), &desde, &hasta);
+    kick(ps, dt_medio, desde, hasta);
+  }
+}
+
+static void v3_drift(Particulas *ps, double dt) {
+#pragma omp parallel
+  {
+    int desde, hasta;
+    trozo(ps->n, omp_get_thread_num(), omp_get_num_threads(), &desde, &hasta);
+    drift(ps, dt, desde, hasta);
+  }
+}
+
+static void v3_cerrar(void) {
+  liberar_buffers();
+  free(estado.hist);
+  estado.hist = NULL;
+}
+
+const Motor motor_openmp = {
+    .nombre = "openmp",
+    .iniciar = v3_iniciar,
+    .ordenar = v3_ordenar,
+    .construir_arbol = v3_construir_arbol,
+    .aceleraciones = v3_aceleraciones,
+    .kick = v3_kick,
+    .drift = v3_drift,
+    .reunir = NULL, /* solo MPI */
+    .cerrar = v3_cerrar,
+};
