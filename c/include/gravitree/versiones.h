@@ -15,4 +15,7 @@ extern const Motor motor_secuencial;
 /* c/src/versiones/v3_openmp.c (se compila con $(OMPCC) -fopenmp) */
 extern const Motor motor_openmp;
 
+/* c/src/versiones/v4_pthreads.c (se compila con $(CC) -pthread) */
+extern const Motor motor_pthreads;
+
 #endif /* GRAVITREE_VERSIONES_H */

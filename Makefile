@@ -41,7 +41,7 @@ FUENTES_V3 := c/src/versiones/v3_openmp.c
 OMPFLAGS := -fopenmp
 OPENMP := $(BUILD)/omp/gravitree_openmp
 # v4 pthreads: se compila con $(CC) -pthread, con su propia copia del dominio.
-FUENTES_V4 := c/src/versiones/barrera.c
+FUENTES_V4 := c/src/versiones/v4_pthreads.c c/src/versiones/barrera.c c/src/versiones/cola.c
 PTHFLAGS := -pthread
 
 .PHONY: test test-c compilar-c test-v3 test-v4 test-python secuencial openmp claves contar bench web clean
