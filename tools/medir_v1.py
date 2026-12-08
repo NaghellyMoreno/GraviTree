@@ -98,7 +98,7 @@ def main():
         print(",".join(str(v) for v in fila.values()), flush=True)
 
     with open(args.carpeta / "resumen.csv", "w", newline="") as f:
-        escritor = csv.DictWriter(f, fieldnames=list(filas[0]))
+        escritor = csv.DictWriter(f, fieldnames=list(filas[0]), lineterminator="\n")
         escritor.writeheader()
         escritor.writerows(filas)
 
