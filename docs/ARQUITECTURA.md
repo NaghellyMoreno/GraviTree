@@ -38,12 +38,12 @@ gravitree/
 │   ├── src/dominio/                 caja.c  morton.c  orden.c  scan.c  prefijas.c  arbol.c  fuerzas.c  esencial.c  energia.c  integrador.c
 │   ├── src/aplicacion/              parametros.c  simulacion.c  medicion.c
 │   ├── src/adaptadores/             io.c  tiempos_csv.c  cli.c
-│   ├── src/versiones/               secuencial.c  main_secuencial.c  v3_openmp.c  v4_pthreads.c  barrera.c
+│   ├── src/versiones/               secuencial.c  main_secuencial.c  v3_openmp.c  main_openmp.c  v4_pthreads.c  main_pthreads.c  barrera.c  barrera.h  cola.c  cola.h (barrera.h y cola.h son privados de v4)
 │   ├── herramientas/                imprimir_claves.c (make claves)  contar_arbol.c (make contar): imprimen datos de C para las pruebas de Python; no son pruebas
-│   └── tests/                       test_dominio.c  test_parametros.c  test_prefijas.c  test_arbol.c  test_fuerzas.c  test_esencial.c  test_integrador.c  test_energia.c  test_io.c  test_medicion.c  test_versiones.c  test_simulacion.c  test_cli.c  apoyo/ (generadores y estadística, comunes a las pruebas)
+│   └── tests/                       test_dominio.c  test_parametros.c  test_prefijas.c  test_arbol.c  test_fuerzas.c  test_esencial.c  test_integrador.c  test_energia.c  test_io.c  test_medicion.c  test_versiones.c  test_simulacion.c  test_cli.c  test_v3_openmp.c (make test-v3)  test_v4_pthreads.c (make test-v4 y make tsan-v4)  apoyo/ (generadores y estadística, comunes a las pruebas)
 ├── cuda/                            v5: gravitree.cu + GraviTree_CUDA.ipynb (Colab)
 ├── tools/                           genera.py  verifica.py  graficas.py
-├── tests/                           golden/  python/ (pytest por capa; apoyo.py: generadores y estadística, como c/tests/apoyo/; test_contra_c.py: los dos ejecutables secuenciales frente a frente)
+├── tests/                           golden/  python/ (pytest por capa; apoyo.py: generadores y estadística, como c/tests/apoyo/; test_contra_c.py: los dos ejecutables secuenciales frente a frente; test_contra_versiones.py: secuencial, v3 y v4 de C pasan verifica.py sobre el golden)
 ├── web/                             index.html  resultados.html
 ├── resultados/                      un CSV por versión y equipo
 └── data/                            condiciones iniciales grandes (fuera de git)
@@ -196,7 +196,7 @@ Cada versión tiene un `main` de una línea que solo elige su `Motor`; v3 y v4 a
 int main(int argc, char **argv) { return main_gravitree(&motor_secuencial, argc, argv); }
 ```
 
-`make secuencial` lo compila en `build/cc/gravitree_secuencial`, con `-DNDEBUG`. Las pruebas (`test_simulacion.c`) implementan un `Salidas` falso que guarda en memoria.
+`make secuencial` lo compila en `build/cc/gravitree_secuencial`, con `-DNDEBUG`. `make openmp` compila v3 en `build/omp/gravitree_openmp` (con `$(OMPCC) -fopenmp`) y `make pthreads` compila v4 en `build/pthreads/gravitree_pthreads` (con `$(CC) -pthread`); cada una con su propia copia del dominio. Las pruebas (`test_simulacion.c`) implementan un `Salidas` falso que guarda en memoria.
 
 **En Python** (`aplicacion/simulacion.py`), `Salidas` es un `Protocol` con los mismos tres miembros, sin `ctx` (el contexto es el propio objeto), cada uno `None` si no se pidió:
 
