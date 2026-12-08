@@ -14,7 +14,7 @@ El código de adentro no conoce al de afuera. Lo de adentro es el algoritmo (fí
 
 Qué significa en la práctica:
 
-- `dominio/` no importa nada de `aplicacion/`, `adaptadores/` ni `versiones/`, no abre archivos, no imprime y no crea hilos ni procesos. En C, `c/src/dominio/*.c` solo incluye la biblioteca estándar y `c/include/gravitree/{dominio,arbol,fisica}.h`.
+- `dominio/` no importa nada de `aplicacion/`, `adaptadores/` ni `versiones/`, no abre archivos, no imprime y no crea hilos ni procesos. En C, `c/src/dominio/*.c` solo incluye la biblioteca estándar y `c/include/gravitree/{dominio,arbol}.h`. `prefijas`, `scan`, `esencial`, `energia` e `integrador` se declaran en `dominio.h`.
 - `aplicacion/` solo conoce el dominio y el puerto `Motor`; nunca nombra una versión concreta.
 - Toda función de trabajo pesado del dominio recibe un rango `[desde, hasta)`. Las versiones paralelas solo reparten rangos.
 - Un pull request que mete E/S o paralelismo en `dominio/` se rechaza.
@@ -29,17 +29,17 @@ gravitree/
 ├── assets/marca/                    logo y paleta (única fuente)
 ├── docs/                            ALGORITMO.md  ARQUITECTURA.md  PROMPTS.md  informe/
 ├── python/gravitree/
-│   ├── dominio/                     particulas.py  fisica.py  morton.py  arbol.py  fuerzas.py
+│   ├── dominio/                     particulas.py  morton.py  arbol.py  fuerzas.py  energia.py  integrador.py
 │   ├── aplicacion/                  simulacion.py  verificacion.py  medicion.py  motor.py (puerto)
 │   ├── adaptadores/                 io_texto.py  tiempos_csv.py  cli.py
 │   └── versiones/                   secuencial.py  v1_multiprocessing/  v2_mpi/
 ├── c/
-│   ├── include/gravitree/           dominio.h  arbol.h  fisica.h  motor.h (puerto)  io.h
-│   ├── src/dominio/                 morton.c  orden.c  arbol.c  fuerzas.c  fisica.c
+│   ├── include/gravitree/           dominio.h (también prefijas, scan, esencial, energia e integrador)  arbol.h  motor.h (puerto)  io.h
+│   ├── src/dominio/                 morton.c  orden.c  scan.c  prefijas.c  arbol.c  fuerzas.c  esencial.c  energia.c  integrador.c
 │   ├── src/aplicacion/              simulacion.c  medicion.c
 │   ├── src/adaptadores/             io.c  tiempos_csv.c  cli.c
 │   ├── src/versiones/               secuencial.c  v3_openmp.c  v4_pthreads.c  barrera.c
-│   └── tests/                       test_dominio.c  test_versiones.c
+│   └── tests/                       test_dominio.c  test_versiones.c  apoyo/ (generadores y estadística, comunes a las pruebas)
 ├── cuda/                            v5: gravitree.cu + GraviTree_CUDA.ipynb (Colab)
 ├── tools/                           genera.py  verifica.py  graficas.py
 ├── tests/                           golden/  python/ (pytest por capa)
