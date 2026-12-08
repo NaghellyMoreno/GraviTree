@@ -5,10 +5,14 @@ mpi4py. La caché de Numba se calienta una vez por sesión, con un solo proceso.
 
 MPI10: ordenar de MotorMPI con k ∈ {1, 2, 3, 4} procesos sobre conjunto(0..2), contra
 el MotorSecuencial (script auxiliar mpi_ordenar.py).
+MPI6 y MPI9 (N < p): las salidas con error del ejecutable (python -m mpi4py -m
+gravitree.versiones.v2_mpi). Se revisan el código y que el mensaje salga una sola vez, no
+el stderr completo: el aviso de Open MPI cambia entre versiones.
 """
 
 import numpy as np
 import pytest
+from conftest import GOLDEN
 from mpi_apoyo import calentar_numba, lanzar  # noqa: F401 (calentar_numba es un fixture)
 from mpi_ordenar import DT, particulas
 
@@ -60,3 +64,35 @@ def test_mpi10_ordenar_igual_a_la_secuencial(procesos, tmp_path):
                 for r in range(procesos)
             ]
             assert any(cambia), "el drift no movió ninguna partícula de proceso"
+
+
+# ---- MPI6 y MPI9 (N < p): salidas con error ----
+
+V2 = ["-m", "gravitree.versiones.v2_mpi"]
+TIMEOUT_ERROR = 60
+
+
+@pytest.mark.parametrize(
+    "procesos, opciones, codigo, mensaje",
+    [
+        (2, ["-p", "3"], 2, "mpi: -p 3 no coincide con el número de procesos (2)"),
+        (2, [], 2, "mpi: -p 1 no coincide con el número de procesos (2)"),
+        (2, ["-p", "2", "--particion", "x"], 2, 'mpi: --particion debe ser conteo: "x"'),
+        (2, ["-p", "2", "--particion", "costo"], 2, "mpi: --particion costo no está implementada"),
+        (2, ["-p", "2", "--medir-bytes", "0"], 2, 'mpi: --medir-bytes no lleva valor: "0"'),
+    ],
+)
+def test_mpi6_parametros_dan_codigo_2(procesos, opciones, codigo, mensaje):
+    r = lanzar(procesos, V2 + ["--input", str(GOLDEN), *opciones], timeout=TIMEOUT_ERROR)
+    print(f"MPI6: {opciones}: código {r.returncode}")
+    assert r.returncode == codigo, r.stderr
+    assert r.stderr.count(mensaje) == 1, r.stderr
+
+
+def test_mpi9_menos_particulas_que_procesos_da_codigo_1(tmp_path):
+    entrada = tmp_path / "tres.txt"
+    entrada.write_text("0 0 0 0 0 0 1\n1 0 0 0 0 0 1\n0 1 0 0 0 0 1\n")
+    r = lanzar(4, V2 + ["--input", str(entrada), "-p", "4"], timeout=TIMEOUT_ERROR)
+    assert r.returncode == 1, r.stderr
+    mensaje = "mpi: hay 3 partículas y 4 procesos: se necesita N >= p"
+    assert r.stderr.count(mensaje) == 1, r.stderr

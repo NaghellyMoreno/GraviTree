@@ -7,10 +7,14 @@ solo los métodos en mayúscula de mpi4py (búferes de NumPy, sin pickle). Cada 
 MPI se mide con medicion_sumar(FASE_COMUNICACION), y simulacion la resta de su fase.
 """
 
+import sys
+
 import numpy as np
 from mpi4py import MPI
 
+from gravitree.adaptadores.cli import MAIN_ERR_EJECUCION, MAIN_ERR_PARAMETROS
 from gravitree.aplicacion.medicion import FASE_COMUNICACION, medicion_reloj, medicion_sumar
+from gravitree.aplicacion.parametros import param_extra
 from gravitree.dominio.caja import caja_raiz
 from gravitree.dominio.esencial import caja_ajustada
 from gravitree.dominio.integrador import drift, kick
@@ -18,6 +22,7 @@ from gravitree.dominio.morton import claves_morton
 from gravitree.dominio.orden import ordenar_por_clave, permutar
 from gravitree.versiones.v2_mpi.particion import contar_menores, particion_conteo
 from gravitree.versiones.v2_mpi.particulas_locales import (
+    PocasParticulas,
     buffers_asegurar,
     buffers_crear,
     primer_reparto,
@@ -25,6 +30,7 @@ from gravitree.versiones.v2_mpi.particulas_locales import (
 )
 
 COLUMNAS = 7  # lo que viaja por partícula en float64: pos (3), v (3) y m (1)
+PARTICIONES = ("conteo",)  # costo llega en el paso 16 (decisión k)
 
 
 def _crecer(arreglo, filas):
@@ -50,6 +56,7 @@ class MotorMPI:
         self.comm = None
         self.rank = 0
         self.size = 1
+        self.medir_bytes = False
         self._liberar()
 
     def _liberar(self):
@@ -69,13 +76,39 @@ class MotorMPI:
         medicion_sumar(FASE_COMUNICACION, medicion_reloj() - t0)
         return resultado
 
+    def _salir(self, codigo, mensaje):
+        """Salida con error en todos los procesos, que llegan aquí por la misma condición:
+        el 0 imprime con flush, Barrier (para que nadie aborte antes de que el mensaje
+        salga) y todos hacen sys.exit, que el runner de mpi4py convierte en MPI_Abort."""
+        if self.rank == 0:
+            print(f"mpi: {mensaje}", file=sys.stderr, flush=True)
+        self.comm.Barrier()
+        sys.exit(codigo)
+
     def iniciar(self, par):
+        """Lee θ, ε, rank y size, y valida -p, --particion y --medir-bytes (código 2)."""
         self.theta = par.theta
         self.eps = par.eps
         self.comm = MPI.COMM_WORLD
         self.rank = self.comm.Get_rank()
         self.size = self.comm.Get_size()
         self._liberar()
+        if par.p != self.size:
+            self._salir(
+                MAIN_ERR_PARAMETROS,
+                f"-p {par.p} no coincide con el número de procesos ({self.size})",
+            )
+        particion = param_extra(par, "particion", PARTICIONES[0])
+        if particion == "costo":
+            self._salir(MAIN_ERR_PARAMETROS, "--particion costo no está implementada todavía")
+        if particion not in PARTICIONES:
+            self._salir(MAIN_ERR_PARAMETROS, f'--particion debe ser conteo: "{particion}"')
+        # Sin valor, como --medir-reserva: cli la guarda como "1"; otro valor es un error,
+        # para que --medir-bytes 0 no mida en silencio.
+        medir = param_extra(par, "medir-bytes", None)
+        if medir is not None and medir != "1":
+            self._salir(MAIN_ERR_PARAMETROS, f'--medir-bytes no lleva valor: "{medir}"')
+        self.medir_bytes = medir is not None
 
     def _caja_global(self, ps):
         """caja_raiz de los 2 extremos globales: igual bit a bit a la de las N (MPI0)."""
@@ -155,7 +188,10 @@ class MotorMPI:
         Con p = 1 no hay partición ni intercambio (decisión o)."""
         if not self.repartido:
             self.n_total = ps.n
-            primer_reparto(ps, self.buf, self.rank, self.size)
+            try:
+                primer_reparto(ps, self.buf, self.rank, self.size)
+            except PocasParticulas as e:
+                self._salir(MAIN_ERR_EJECUCION, str(e))  # decisión l, código 1
             self.repartido = True
         caja = self._caja_global(ps)
         self._ordenar_local(ps, caja)
