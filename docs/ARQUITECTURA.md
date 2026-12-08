@@ -255,7 +255,7 @@ t0 = medicion_reloj(); Alltoallv(...); medicion_sumar(FASE_COMUNICACION, medicio
 | v4 pthreads | `c/src/versiones/v4_pthreads.c` | `c/src/dominio/` |
 | v5 CUDA | `cuda/` | Traducción de `c/src/dominio/` a kernels, con la misma división en archivos y fases |
 
-`v3_openmp.c` y `v4_pthreads.c` son adaptadores de 150 a 250 líneas que reparten los rangos del dominio sin copiar el algoritmo.
+`v3_openmp.c` y `v4_pthreads.c` son adaptadores de 250 a 400 líneas de código, sin contar comentarios ni líneas en blanco (hoy 280 y 371), que reparten los rangos del dominio sin copiar el algoritmo. v4 es más largo porque hace a mano lo que en v3 hacen las directivas (crear y unir los hilos, publicar cada tarea), y la barrera y la cola van aparte, en `barrera.c` y `cola.c`.
 
 **Funciones del dominio que existen para paralelizar.** Siguen siendo dominio puro (sin hilos ni mensajes); las versiones solo deciden quién llama a cada rango:
 

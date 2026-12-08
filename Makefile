@@ -113,6 +113,10 @@ test-v3: $(OPENMP)
 
 # Ejecutable de v4 pthreads: como el secuencial, pero todo (dominio incluido)
 # se compila con $(CC) -pthread y queda en su propia carpeta, $(BUILD)/pthreads.
+# Para comparar con v3 en macOS (v3 va con gcc-16), v4 se compila con el mismo
+# compilador: make -B pthreads CC='$(OMPCC)'. Las comillas evitan que la shell
+# tome $(OMPCC) como un comando; make lo expande. Luego, make -B pthreads
+# vuelve al compilador por defecto.
 pthreads: $(PTHREADS)
 
 $(PTHREADS): $(FUENTES_C) $(FUENTES_V4) c/src/versiones/main_pthreads.c $(ENCABEZADOS) $(ENCABEZADOS_V4)
