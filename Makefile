@@ -1,5 +1,5 @@
 # GraviTree · Makefile
-# Objetivos: make test | make test-v4 | make tsan-v4 | make secuencial | make openmp | make pthreads | make claves | make contar | make bench | make web | make clean
+# Objetivos: make test | make test-web | make test-v4 | make tsan-v4 | make secuencial | make openmp | make pthreads | make claves | make contar | make bench | make web | make clean
 SISTEMA := $(shell uname -s)
 
 # make ya define CC=cc; solo se cambia si nadie lo pasó desde afuera.
@@ -50,8 +50,8 @@ PTHREADS := $(BUILD)/pthreads/gravitree_pthreads
 TSANFLAGS := -fsanitize=thread -g -O1
 TSAN_V4 := $(BUILD)/pthreads-tsan/gravitree_pthreads
 
-.PHONY: test test-c compilar-c test-v3 test-v4 tsan-v4 test-python secuencial openmp pthreads claves contar bench web clean
-test: test-c test-v3 test-v4 test-python
+.PHONY: test test-c compilar-c test-v3 test-v4 tsan-v4 test-python test-web secuencial openmp pthreads claves contar bench web clean
+test: test-c test-v3 test-v4 test-python test-web
 
 # Regla: no se mezclan .o de compiladores distintos. Cada compilador tiene
 # su carpeta: $(BUILD)/cc para $(CC). Cuando existan OpenMP y pthreads, su
@@ -153,6 +153,12 @@ test-python:
 	if [ $$s -eq 5 ]; then echo "test-python: sin pruebas de Python todavía"; exit 0; fi; \
 	exit $$s
 
+# Pruebas del modelo de la página de resultados (web/js/modelo.js), con el
+# corredor de pruebas que trae node. Sin node se avisa y no falla.
+test-web:
+	@if command -v node >/dev/null 2>&1; then node --test tests/web/test_modelo.js; \
+	else echo "test-web: no hay node, se omiten las pruebas de web/js"; fi
+
 # Herramienta (no es prueba): primeras 10 claves Morton ordenadas del golden,
 # para compararlas con el notebook de Python.
 # El binario es su propio objetivo: tests/python/test_morton.py lo compila
@@ -177,11 +183,14 @@ $(BUILD)/cc/contar_arbol: c/herramientas/contar_arbol.c $(FUENTES_C) $(ENCABEZAD
 bench:
 	@echo "bench: pendiente (se define cuando existan las versiones)"
 
+# web/resultados.html no puede leer archivos con file://: los CSV de resultados/
+# van empaquetados en web/resultados/datos.js. Sin CSV, la página usa datos de ejemplo.
 web:
 	@mkdir -p web/resultados web/marca
 	@cp assets/marca/* web/marca/
 	@if ls resultados/*.csv >/dev/null 2>&1; then cp resultados/*.csv web/resultados/; \
 	else echo "web: no hay CSV en resultados/ todavía"; fi
+	@$(PYTHON) tools/web_datos.py resultados web/resultados/datos.js
 
 clean:
 	rm -rf $(BUILD)

@@ -4,43 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>GraviTree · Resultados</title>
-<!-- Sin recursos de internet: la demo es sin conexión. marca/ la llena `make web`. -->
+<!-- Sin recursos de internet: la demo es sin conexión. marca/ y resultados/ los llena `make web`.
+     Los scripts son clásicos (no módulos) para que funcionen al abrir el archivo con file://. -->
 <link rel="stylesheet" href="marca/paleta.css">
-<style>
-/* --deep, --mid, --sea y --soft vienen de marca/paleta.css */
-:root{color-scheme:light;--bg:#fff;--ink:#0d3440;--line:#d3e6ea;--mute:#4a727c}
-*{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
-h1,h2,h3{font-family:Sora,Inter,sans-serif;letter-spacing:-.02em;line-height:1.1;margin:0}
-.wrap{max-width:1180px;margin:0 auto;padding:0 max(4vw,16px)}
-svg text{font-family:Inter,sans-serif}
-@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-</style>
+<link rel="stylesheet" href="css/resultados.css">
 </head>
 <body>
 
-<style>
-.hd{border-top:6px solid var(--deep);padding:24px 0 8px}
-.hd .wrap{display:grid;grid-template-columns:84px minmax(0,1fr);gap:18px;align-items:center}
-.hd img{width:84px;height:84px}
-.hd h1{font-size:clamp(30px,4vw,44px)}
-.hd h1 span:first-child{color:var(--deep)}.hd h1 span:last-child{color:var(--mid)}
-.hd p{margin:6px 0 0;color:var(--mute)}
-.finding{margin:14px 0 0;font:600 clamp(18px,2.2vw,22px)/1.3 Sora,sans-serif;color:var(--ink);max-width:62ch}
-.sample{display:inline-block;margin-top:8px;font-size:14px;background:var(--soft);color:var(--deep);border-radius:999px;padding:3px 12px}
-.ctl{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:end;padding:18px 0 6px}
-.ctl label{display:grid;gap:4px;font-size:14px;color:var(--mute)}
-.ctl select{font:16px Inter,sans-serif;color:var(--ink);background:#fff;border:1px solid var(--sea);border-radius:8px;padding:0 10px;min-height:44px;min-width:9em}
-.seg{display:flex;border:1px solid var(--sea);border-radius:10px;overflow:hidden}
-.seg button{font:600 15px Inter,sans-serif;border:0;background:#fff;color:var(--deep);padding:0 14px;min-height:44px;cursor:pointer}
-.seg button[aria-pressed=true]{background:var(--deep);color:#fff}
-.ctl button:focus-visible,.ctl select:focus-visible{outline:3px solid var(--sea);outline-offset:2px}
-.up{font:600 15px Inter,sans-serif;border:1px solid var(--sea);background:#fff;color:var(--deep);border-radius:10px;padding:0 14px;min-height:44px;cursor:pointer;display:inline-flex;align-items:center}
-.up input{display:none}
-@media(max-width:600px){.hd .wrap{grid-template-columns:60px minmax(0,1fr)}.hd img{width:60px;height:60px}}
-</style>
 <header class="hd">
-  <div class="wrap">
+  <div class="wrap marca">
     <img src="marca/gravitree-icono.svg" alt="Logo de GraviTree" width="84" height="84">
     <div>
       <h1><span>Gravi</span><span>Tree</span> · resultados</h1>
@@ -49,61 +21,42 @@ svg text{font-family:Inter,sans-serif}
   </div>
   <div class="wrap">
     <p class="finding" id="finding">—</p>
-    <span class="sample" id="srcnote">Datos de ejemplo generados con un modelo de Amdahl; carguen resultados/*.csv para ver los reales</span>
+    <span class="fuente" id="fuente">Cargando…</span>
     <div class="ctl">
       <label for="eq">Equipo<select id="eq"></select></label>
+      <label for="dist">Distribución<select id="dist"></select></label>
       <label for="nn">Partículas (N)<select id="nn"></select></label>
-      <div><div style="font-size:14px;color:var(--mute);margin-bottom:4px">Métrica</div>
-        <div class="seg" role="group" aria-label="Métrica">
-          <button data-m="tiempo" aria-pressed="false">Tiempo por paso</button>
-          <button data-m="speedup" aria-pressed="true">Speedup</button>
-          <button data-m="eficiencia" aria-pressed="false">Eficiencia</button>
-        </div></div>
+      <label for="th" id="th-campo" hidden>θ<select id="th"></select></label>
+      <label for="nuc">Núcleos físicos<input id="nuc" type="number" min="1" step="1" placeholder="?"></label>
+      <div>
+        <div class="grupo-titulo">Métrica</div>
+        <div class="seg" id="metrica" role="group" aria-label="Métrica">
+          <button type="button" data-v="tiempo" aria-pressed="false">Tiempo por paso</button>
+          <button type="button" data-v="speedup" aria-pressed="true">Speedup</button>
+          <button type="button" data-v="eficiencia" aria-pressed="false">Eficiencia</button>
+        </div>
+      </div>
+      <div>
+        <div class="grupo-titulo">Speedup contra</div>
+        <div class="seg" id="referencia" role="group" aria-label="Referencia del speedup">
+          <button type="button" data-v="propia" aria-pressed="true">Su p = 1</button>
+          <button type="button" data-v="base" aria-pressed="false">Base secuencial</button>
+        </div>
+      </div>
       <label class="up" for="file">Cargar CSV<input id="file" type="file" accept=".csv,text/csv" multiple></label>
     </div>
+    <div class="avisos" id="avisos" hidden role="status"><b>Avisos de los datos</b><ul></ul></div>
   </div>
 </header>
 
-<style>
-.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:14px;padding:16px 0}
-.card{border:1px solid var(--sea);border-radius:14px;padding:14px 16px;background:#fff;display:grid;gap:6px;cursor:default;transition:box-shadow .2s}
-.card.hl{box-shadow:0 0 0 2px var(--mid)}
-.card .nm{display:flex;align-items:center;gap:8px;font:600 18px Sora,sans-serif;color:var(--deep)}
-.card .lg{font-size:13px;color:var(--mute)}
-.card .big{font:700 clamp(24px,2.6vw,30px) Sora,sans-serif;color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap}
-.card .big small{font:500 14px Inter,sans-serif;color:var(--mute)}
-.card .row{display:flex;justify-content:space-between;gap:8px;font-size:14px;color:var(--mute)}
-.card .row b{color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap}
-.card .meter{height:8px;background:var(--soft);border-radius:4px;overflow:hidden}
-.card .meter i{display:block;height:100%;background:var(--mid)}
-.card svg.sp{width:100%;height:46px}
-.mk{flex:none}
-</style>
 <section class="wrap"><div class="cards" id="cards"></div></section>
 
-<style>
-.panel{border-top:1px solid var(--line);padding:22px 0}
-.panel h2{font-size:clamp(20px,2.4vw,26px);color:var(--deep)}
-.panel .sub{color:var(--mute);margin:6px 0 12px;max-width:75ch;font-size:15px}
-.fig{position:relative;height:clamp(300px,40vw,420px)}
-.fig>svg{position:absolute;inset:0;width:100%;height:100%}
-svg text{paint-order:stroke;stroke:#fff;stroke-width:4px}
-.ph{display:grid;gap:10px}
-.ph .r{display:grid;grid-template-columns:8.5em minmax(0,1fr) 5.2em;gap:10px;align-items:center;font-size:15px}
-.ph .r b{font-weight:600;color:var(--deep);white-space:nowrap}
-.ph .r em{font-style:normal;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
-.ph .bar{display:flex;height:22px;border-radius:5px;overflow:hidden;background:#fff}
-.ph .bar i{display:block;height:100%}
-.leg{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:14px;color:var(--mute);margin-top:12px}
-.leg span{display:inline-flex;align-items:center;gap:6px}
-.leg i{width:14px;height:14px;border-radius:3px;display:inline-block;border:1px solid var(--sea)}
-@media(max-width:600px){.ph .r{grid-template-columns:6.5em minmax(0,1fr) 4.6em;font-size:14px}}
-</style>
 <section class="wrap panel">
-  <h2 id="chtitle">Speedup frente a número de procesos o hilos</h2>
+  <h2 id="chtitle">Speedup frente a procesos o hilos</h2>
   <p class="sub" id="chsub"></p>
   <div class="fig" id="fig"><svg id="chart" role="img" aria-label="Gráfica de escalado de las versiones"></svg></div>
 </section>
+
 <section class="wrap panel">
   <h2>¿En qué se va el tiempo de cada paso?</h2>
   <p class="sub" id="phsub"></p>
@@ -111,129 +64,29 @@ svg text{paint-order:stroke;stroke:#fff;stroke-width:4px}
   <div class="leg" id="leg"></div>
 </section>
 
-<style>
-details.data{border-top:1px solid var(--line);padding:18px 0 48px}
-details.data summary{cursor:pointer;font:600 17px Sora,sans-serif;color:var(--deep);min-height:32px}
-details.data p{color:var(--mute);font-size:15px;max-width:75ch}
-details.data textarea{width:100%;min-height:150px;font:14px ui-monospace,Menlo,monospace;border:1px solid var(--sea);border-radius:10px;padding:10px;color:var(--ink)}
-details.data button{font:600 15px Inter,sans-serif;border:0;background:var(--deep);color:#fff;border-radius:10px;padding:0 16px;min-height:44px;cursor:pointer;margin-top:8px}
-.err{color:#9b2c2c;font-size:15px}
-</style>
 <details class="wrap data">
   <summary>Datos y formato</summary>
-  <p>Formato del contrato común: <code>version,equipo,N,p,theta,paso,fase,segundos</code>. Versiones reconocidas por nombre: multiprocessing, mpi, openmp, pthreads, cuda; y las bases <code>base_python</code> y <code>base_c</code> (p = 1), que sirven de referencia para CUDA. Las fases: orden, construccion, recorrido, integracion, comunicacion. El speedup de cada versión se calcula contra su propia corrida con p = 1; el de CUDA, contra <code>base_c</code> del equipo elegido.</p>
+  <p>CSV de tiempos del contrato común: <code>version,equipo,N,p,theta,paso,fase,segundos</code>. El tiempo por paso es la suma de las fases, promediando los pasos 1 en adelante (el paso 0 es el cálculo inicial de fuerzas). Si la misma corrida está en varios archivos, se promedian.</p>
+  <p>El contrato no dice el lenguaje de <code>secuencial</code> ni la distribución, así que salen del <b>nombre del archivo</b>:</p>
+  <ul>
+    <li><code>base_c_…</code> o <code>base_python_…</code> para las corridas de la versión secuencial.</li>
+    <li>Una de las palabras <code>uniforme</code>, <code>cumulos</code> o <code>concentrado</code>; si falta, la distribución queda como «sin indicar».</li>
+    <li>Ejemplo: <code>openmp_pc1-karen_cumulos_50000_p4.csv</code>, <code>base_c_pc1-karen_cumulos_50000.csv</code>.</li>
+  </ul>
+  <p>Opcional: <code>resultados/equipos.csv</code> con <code>equipo,nucleos,hilos,descripcion</code> dibuja las líneas de núcleos e hilos de cada equipo. El campo «Núcleos físicos» de arriba lo reemplaza y se recuerda en este navegador.</p>
+  <p>Speedup contra «su p = 1»: T₁ / Tₚ de la misma versión. Contra «base secuencial»: Base C para OpenMP, pthreads y CUDA; Base Python para multiprocessing y MPI, del mismo equipo, distribución, N y θ.</p>
+  <label for="pastename">Nombre del archivo (para saber versión y distribución)<input id="pastename" type="text" value="pegado_uniforme.csv"></label>
   <textarea id="paste" aria-label="Pegar CSV" placeholder="version,equipo,N,p,theta,paso,fase,segundos"></textarea>
-  <button id="usepaste" type="button">Usar estos datos</button> <span class="err" id="err"></span>
+  <button id="usepaste" type="button">Usar estos datos</button>
+  <button id="muestra" type="button" class="sec">Ver datos de ejemplo</button>
+  <span class="err" id="err" role="alert"></span>
 </details>
 
-<script>
-{
-const $=s=>document.querySelector(s);
-const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const V=[
- {k:'mp',n:'Multiprocessing',lg:'Python · procesos',c:'#0d3440',m:'circle',d:''},
- {k:'mpi',n:'MPI',lg:'Python · mpi4py',c:'#09637E',m:'square',d:'6 4'},
- {k:'omp',n:'OpenMP',lg:'C · directivas',c:'#088395',m:'tri',d:''},
- {k:'pth',n:'pthreads',lg:'C · hilos explícitos',c:'#5d9ea3',m:'diamond',d:'2 3'},
- {k:'cuda',n:'CUDA',lg:'C · GPU (Colab T4)',c:'#7AB2B2',m:'star',d:''}];
-const PH=[['orden','Morton y orden','#0d3440'],['construccion','Construcción del árbol','#09637E'],['recorrido','Recorrido (fuerzas)','#088395'],['integracion','Integración','#7AB2B2'],['comunicacion','Comunicación','#EBF4F6']];
-const kind=v=>{v=v.toLowerCase();if(v.includes('base_c')||v==='base-c')return'base_c';if(v.includes('base_py')||v.includes('base-python'))return'base_py';if(v.includes('cuda'))return'cuda';if(v.includes('pthread'))return'pth';if(v.includes('openmp')||v.includes('omp'))return'omp';if(v.includes('mpi'))return'mpi';if(v.includes('multi')||v.includes('mp'))return'mp';return null};
-/* ---------- sample data (marked on page) ---------- */
-function sample(){const out=[],P=[1,2,4,6,8,12,16],Ns=[20000,50000,100000,200000];
-  const eqs={'pc2-karen':{c:8,f:1},'pc2-camila':{c:8,f:.78},'colab-t4':{c:0,f:1}};
-  const eff=(p,c)=>p<=c?p:p<=2*c?c+.22*(p-c):(1.22*c)*(1-.04*(p-2*c));
-  const cfg={mp:{t:3.1,s:.11,o:.012},mpi:{t:3.0,s:.05,o:.02},omp:{t:.92,s:.035,o:.002},pth:{t:.9,s:.045,o:.003}};
-  const split={orden:.08,construccion:.14,recorrido:.74,integracion:.04};
-  for(const [eq,E] of Object.entries(eqs)){for(const N of Ns){const sc=N/200000*Math.log2(N)/Math.log2(200000);
-    if(eq==='colab-t4'){const T=.034*sc;[['orden',.18],['construccion',.22],['recorrido',.55],['integracion',.05]].forEach(([f,w])=>out.push({v:'v5_cuda',e:eq,N,p:1,f,s:T*w}));continue}
-    out.push(...Object.entries(split).map(([f,w])=>({v:'base_c',e:eq,N,p:1,f,s:.88*E.f*sc*w})));
-    out.push(...Object.entries(split).map(([f,w])=>({v:'base_python',e:eq,N,p:1,f,s:3.0*E.f*sc*w})));
-    for(const [k,C] of Object.entries(cfg)){const name={mp:'v1_multiprocessing',mpi:'v2_mpi',omp:'v3_openmp',pth:'v4_pthreads'}[k];
-      for(const p of P){const B=C.t*E.f*sc,S=B*C.s,Pp=B*(1-C.s)/eff(p,E.c);const com=p>1?C.o*p*sc:0;
-        out.push({v:name,e:eq,N,p,f:'orden',s:.08*Pp},{v:name,e:eq,N,p,f:'construccion',s:S+.1*Pp},{v:name,e:eq,N,p,f:'recorrido',s:.78*Pp},{v:name,e:eq,N,p,f:'integracion',s:.04*Pp});
-        if(com)out.push({v:name,e:eq,N,p,f:'comunicacion',s:com})}}}}
-  return out}
-/* ---------- CSV ---------- */
-function parse(txt){const lines=txt.trim().split(/\r?\n/).filter(l=>l.trim()&&!l.startsWith('#'));if(!lines.length)throw new Error('El archivo está vacío.');
-  const h=lines[0].split(',').map(s=>s.trim().toLowerCase());const ix=n=>h.indexOf(n);
-  for(const need of['version','equipo','n','p','paso','fase','segundos'])if(ix(need)<0)throw new Error('Falta la columna "'+need+'".');
-  const acc={};
-  for(const l of lines.slice(1)){const c=l.split(',').map(s=>s.trim());const key=[c[ix('version')],c[ix('equipo')],+c[ix('n')],+c[ix('p')]||1,c[ix('fase')]].join('|');
-    (acc[key]=acc[key]||{sum:0,pasos:new Set()});acc[key].sum+=+c[ix('segundos')]||0;acc[key].pasos.add(c[ix('paso')])}
-  return Object.entries(acc).map(([k,o])=>{const[v,e,N,p,f]=k.split('|');return{v,e,N:+N,p:+p,f,s:o.sum/o.pasos.size}})}
-/* ---------- model ---------- */
-let rows=sample(),metric='speedup',hl=null;
-const total=(v,e,N,p)=>{const r=rows.filter(x=>kind(x.v)===v&&x.e===e&&x.N===N&&x.p===p);return r.length?r.reduce((a,b)=>a+b.s,0):null};
-const phases=(v,e,N,p)=>Object.fromEntries(PH.map(([f])=>[f,rows.filter(x=>kind(x.v)===v&&x.e===e&&x.N===N&&x.p===p&&x.f===f).reduce((a,b)=>a+b.s,0)]));
-const ps=(v,e,N)=>[...new Set(rows.filter(x=>kind(x.v)===v&&x.e===e&&x.N===N).map(x=>x.p))].sort((a,b)=>a-b);
-function cudaRow(N){const eqs=[...new Set(rows.filter(x=>kind(x.v)==='cuda'&&x.N===N).map(x=>x.e))];if(!eqs.length)return null;const e=eqs[0];const p=ps('cuda',e,N)[0];return{e,p,t:total('cuda',e,N,p)}}
-function fillSel(){const eqs=[...new Set(rows.filter(x=>kind(x.v)!=='cuda').map(x=>x.e))].sort(),Ns=[...new Set(rows.map(x=>x.N))].sort((a,b)=>a-b);
-  const pe=$('#eq').value,pn=+$('#nn').value;
-  $('#eq').innerHTML=eqs.map(e=>`<option>${esc(e)}</option>`).join('');$('#nn').innerHTML=Ns.map(n=>`<option value="${n}">${n.toLocaleString('es-CO')}</option>`).join('');
-  if(eqs.includes(pe))$('#eq').value=pe;if(Ns.includes(pn))$('#nn').value=pn;else if(Ns.length)$('#nn').value=Ns[Ns.length-1]}
-const fmtT=s=>s==null?'—':s<1?(s*1000).toFixed(s<.01?2:0)+' ms':s.toFixed(2)+' s';
-const mark=(m,x,y,r,c)=>m==='circle'?`<circle cx="${x}" cy="${y}" r="${r}" fill="${c}"/>`:m==='square'?`<rect x="${x-r}" y="${y-r}" width="${2*r}" height="${2*r}" fill="${c}"/>`:m==='tri'?`<path d="M${x} ${y-r*1.2}L${x+r*1.1} ${y+r*.8}L${x-r*1.1} ${y+r*.8}Z" fill="${c}"/>`:m==='diamond'?`<path d="M${x} ${y-r*1.3}L${x+r*1.1} ${y}L${x} ${y+r*1.3}L${x-r*1.1} ${y}Z" fill="${c}"/>`:`<path d="M${x} ${y-r*1.4}L${x+r*.45} ${y-r*.4}L${x+r*1.4} ${y-r*.3}L${x+r*.7} ${y+r*.4}L${x+r*.9} ${y+r*1.4}L${x} ${y+r*.85}L${x-r*.9} ${y+r*1.4}L${x-r*.7} ${y+r*.4}L${x-r*1.4} ${y-r*.3}L${x-r*.45} ${y-r*.4}Z" fill="${c}"/>`;
-function series(v,e,N){const P=ps(v,e,N);const t1=total(v,e,N,1);return P.map(p=>{const t=total(v,e,N,p);const s=t1&&t?t1/t:null;return{p,t,s,ef:s?s/p:null}})}
-/* ---------- render ---------- */
-function render(){const e=$('#eq').value,N=+$('#nn').value;if(!e||!N)return;
-  const cu=cudaRow(N),bc=total('base_c',e,N,1);
-  // cards
-  $('#cards').innerHTML=V.map(v=>{
-    if(v.k==='cuda'){if(!cu)return card(v,'—','sin datos de CUDA para este N','','',0,'');const sp=bc?bc/cu.t:null;
-      return card(v,fmtT(cu.t),'por paso en '+esc(cu.e),'Speedup frente a C secuencial',sp?sp.toFixed(1)+'×':'—',sp?Math.min(1,sp/60):0,'Escala de la barra: 60×')}
-    const S=series(v.k,e,N);if(!S.length)return card(v,'—','sin datos para este equipo y N','','',0,'');
-    const best=S.reduce((a,b)=>b.t<a.t?b:a);const p6=S.find(x=>x.p===8)||S[S.length-1];
-    return card(v,fmtT(best.t),`por paso, mejor con p = ${best.p}`,`Speedup ${best.s.toFixed(1)}× · eficiencia con p = ${p6.p}`,Math.round(p6.ef*100)+' %',p6.ef,spark(S,v))}).join('');
-  document.querySelectorAll('.card').forEach(c=>{c.addEventListener('mouseenter',()=>{hl=c.dataset.k;draw()});c.addEventListener('mouseleave',()=>{hl=null;draw()})});
-  // finding
-  const cands=V.filter(v=>v.k!=='cuda').map(v=>{const S=series(v.k,e,N);if(!S.length)return null;const b=S.reduce((a,c)=>c.t<a.t?c:a);return{v,b}}).filter(Boolean);
-  if(cands.length){const w=cands.reduce((a,b)=>b.b.t<a.b.t?b:a);const ws=cands.reduce((a,b)=>(b.b.s||0)>(a.b.s||0)?b:a);
-    $('#finding').textContent=`En ${e} con N = ${N.toLocaleString('es-CO')}, la CPU más rápida es ${w.v.n} (${fmtT(w.b.t)} por paso con p = ${w.b.p}); la que mejor escala es ${ws.v.n}, con ${ws.b.s.toFixed(1)}×`+(cu&&bc?`. CUDA en ${cu.e} tarda ${fmtT(cu.t)}, ${(bc/cu.t).toFixed(0)}× menos que C secuencial.`:'.')}
-  draw();phasesRender(e,N,cu)}
-function card(v,big,sub,lbl,val,fr,sp){return`<article class="card${hl===v.k?' hl':''}" data-k="${v.k}"><div class="nm"><svg class="mk" width="16" height="16" viewBox="0 0 16 16">${mark(v.m,8,8,5,v.c)}</svg>${v.n}</div><div class="lg">${v.lg}</div><div class="big">${big} <small>${sub}</small></div>${lbl?`<div class="row"><span>${lbl}</span><b>${val}</b></div><div class="meter"><i style="width:${Math.max(0,Math.min(100,fr*100))}%"></i></div>`:''}${sp}</article>`}
-function spark(S,v){const W=200,H=46,mx=Math.max(16,...S.map(s=>s.s||0)),lp=p=>Math.log2(p)/4;
-  const pts=S.filter(s=>s.s).map(s=>[4+lp(s.p)*(W-8),H-4-(s.s/mx)*(H-8)]);
-  return`<svg class="sp" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><path d="M4 ${H-4}L${W-4} ${4+(H-8)*(1-16/mx)}" stroke="#d3e6ea" stroke-dasharray="3 3" fill="none"/><polyline points="${pts.map(p=>p.join(',')).join(' ')}" fill="none" stroke="${v.c}" stroke-width="2.5" stroke-linejoin="round"/></svg>`}
-const svg=$('#chart'),fig=$('#fig');
-function draw(){const e=$('#eq').value,N=+$('#nn').value;if(!e||!N)return;const W=fig.clientWidth,H=fig.clientHeight,narrow=W<520;
-  const L=narrow?40:56,R=narrow?70:120,T=16,B=40,cw=W-L-R,ch=H-T-B;
-  const vs=V.filter(v=>v.k!=='cuda').map(v=>({v,S:series(v.k,e,N)})).filter(o=>o.S.length);
-  const allP=[...new Set(vs.flatMap(o=>o.S.map(s=>s.p)))].sort((a,b)=>a-b);if(!allP.length){svg.innerHTML='';return}
-  const pmax=Math.max(...allP),X=p=>L+Math.log2(p)/Math.log2(pmax||2)*cw;
-  const val=s=>metric==='tiempo'?s.t:metric==='speedup'?s.s:s.ef*100;
-  let ymax=Math.max(...vs.flatMap(o=>o.S.map(val)).filter(Number.isFinite));if(metric==='speedup')ymax=Math.max(ymax,Math.min(pmax,ymax*1.6));if(metric==='eficiencia')ymax=Math.max(100,ymax);
-  const nice=v=>{const m=Math.pow(10,Math.floor(Math.log10(v)));return Math.ceil(v/m/(v/m>5?2:1))*m*(v/m>5?2:1)};ymax=nice(ymax*1.05);
-  const Y=y=>T+ch-(y/ymax)*ch;let g='';
-  for(let i=0;i<=4;i++){const y=ymax*i/4;g+=`<line x1="${L}" x2="${L+cw}" y1="${Y(y)}" y2="${Y(y)}" stroke="#d3e6ea"/><text x="${L-8}" y="${Y(y)+4}" text-anchor="end" font-size="13" fill="#4a727c">${metric==='tiempo'?fmtT(y):metric==='eficiencia'?Math.round(y)+'%':(+y.toFixed(1))+'×'}</text>`}
-  allP.forEach((p,i)=>{if(narrow&&allP.length>5&&i%2)return;g+=`<text x="${X(p)}" y="${T+ch+22}" text-anchor="middle" font-size="13" fill="#4a727c">${p}</text>`});
-  g+=`<text x="${L+cw/2}" y="${H-4}" text-anchor="middle" font-size="13" fill="#4a727c">procesos o hilos (p)</text>`;
-  if(metric==='speedup'){const pe=Math.min(pmax,ymax);g+=`<line x1="${X(1)}" y1="${Y(1)}" x2="${X(pe)}" y2="${Y(pe)}" stroke="#7AB2B2" stroke-dasharray="5 5"/><text x="${X(pe)+6}" y="${Y(pe)+4}" font-size="13" fill="#4a727c">ideal</text>`}
-  if(metric==='eficiencia')g+=`<line x1="${L}" x2="${L+cw}" y1="${Y(100)}" y2="${Y(100)}" stroke="#7AB2B2" stroke-dasharray="5 5"/>`;
-  const cores=e.includes('karen')||e.includes('camila')?8:null;
-  if(cores&&cores<=pmax)g+=`<line x1="${X(cores)}" x2="${X(cores)}" y1="${T}" y2="${T+ch}" stroke="#09637E" stroke-opacity=".35" stroke-dasharray="2 4"/><text x="${X(cores)+5}" y="${T+12}" font-size="12" fill="#09637E">núcleos físicos</text>`;
-  const ends=[];
-  vs.forEach(({v,S})=>{const on=!hl||hl===v.k;const pts=S.filter(s=>Number.isFinite(val(s))).map(s=>[X(s.p),Y(val(s))]);
-    g+=`<g opacity="${on?1:.18}"><polyline points="${pts.map(p=>p.join(',')).join(' ')}" fill="none" stroke="${v.c}" stroke-width="${hl===v.k?3.5:2.5}" stroke-dasharray="${v.d}" stroke-linejoin="round"/>${pts.map(p=>mark(v.m,p[0],p[1],4,v.c)).join('')}</g>`;
-    const l=pts[pts.length-1];if(l)ends.push({y:l[1],x:l[0],v})});
-  ends.sort((a,b)=>a.y-b.y);for(let i=1;i<ends.length;i++)if(ends[i].y-ends[i-1].y<16)ends[i].y=ends[i-1].y+16;
-  ends.forEach(o=>{g+=`<text x="${o.x+10}" y="${o.y+4}" font-size="13" font-weight="600" fill="${o.v.c}" opacity="${!hl||hl===o.v.k?1:.3}">${narrow?o.v.n.slice(0,6):o.v.n}</text>`});
-  svg.innerHTML=g;
-  const t={tiempo:['Tiempo por paso frente a procesos o hilos','Más bajo es mejor. CUDA no usa p: su tiempo está en su tarjeta.'],speedup:['Speedup frente a procesos o hilos','Speedup = T₁ / Tₚ de cada versión contra su propia corrida con p = 1. La diagonal es el ideal; la línea punteada vertical marca los núcleos físicos.'],eficiencia:['Eficiencia frente a procesos o hilos','Eficiencia = speedup / p. 100 % es ideal; pasados los núcleos físicos cae, porque los hilos virtuales comparten unidades de cálculo.']}[metric];
-  $('#chtitle').textContent=t[0];$('#chsub').textContent=t[1]}
-function phasesRender(e,N,cu){const items=V.map(v=>{if(v.k==='cuda')return cu?{v,p:cu.p,ph:phases('cuda',cu.e,N,cu.p),lbl:'GPU'}:null;const S=series(v.k,e,N);if(!S.length)return null;const p=S.find(s=>s.p===8)?8:S[S.length-1].p;return{v,p,ph:phases(v.k,e,N,p),lbl:'p = '+p}}).filter(Boolean);
-  const tot=o=>Object.values(o.ph).reduce((a,b)=>a+b,0);const mx=Math.max(...items.map(tot));
-  $('#phsub').textContent=`Tiempo de un paso por fase en ${e} con N = ${N.toLocaleString('es-CO')} (p = 8 en CPU, o el mayor medido). El recorrido del árbol domina; la construcción es la parte que más cuesta paralelizar.`;
-  $('#ph').innerHTML=items.map(o=>{const t=tot(o);return`<div class="r"><b>${o.v.n} <span style="font-weight:400;color:var(--mute);font-size:13px">${o.lbl}</span></b><div class="bar" style="width:${t/mx*100}%">${PH.map(([f,,c])=>o.ph[f]>0?`<i title="${f}: ${fmtT(o.ph[f])}" style="width:${o.ph[f]/t*100}%;background:${c}"></i>`:'').join('')}</div><em>${fmtT(t)}</em></div>`}).join('');
-  $('#leg').innerHTML=PH.map(([,n,c])=>`<span><i style="background:${c}"></i>${n}</span>`).join('')}
-/* ---------- events ---------- */
-document.querySelectorAll('.seg button').forEach(b=>b.addEventListener('click',()=>{metric=b.dataset.m;document.querySelectorAll('.seg button').forEach(x=>x.setAttribute('aria-pressed',x===b));draw()}));
-$('#eq').addEventListener('change',render);$('#nn').addEventListener('change',render);
-function load(txts,label){try{rows=txts.flatMap(parse);$('#err').textContent='';$('#srcnote').textContent='Datos reales: '+label;fillSel();render()}catch(err){$('#err').textContent=err.message}}
-$('#file').addEventListener('change',async ev=>{const fs=[...ev.target.files];if(!fs.length)return;load(await Promise.all(fs.map(f=>f.text())),fs.map(f=>f.name).join(', '))});
-$('#usepaste').addEventListener('click',()=>load([$('#paste').value],'pegados a mano'));
-const ro=new ResizeObserver(()=>draw());ro.observe(fig);
-fillSel();$('#eq').value='pc2-karen';$('#nn').value='200000';render();
-}
-</script>
+<!-- datos.js lo genera `make web`; si no existe, la página usa los datos de ejemplo. -->
+<script src="resultados/datos.js"></script>
+<script src="js/modelo.js"></script>
+<script src="js/muestra.js"></script>
+<script src="js/graficas.js"></script>
+<script src="js/vista.js"></script>
 </body>
 </html>
