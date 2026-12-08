@@ -121,6 +121,6 @@ const Motor motor_secuencial = {
     .aceleraciones = sec_aceleraciones,
     .kick = sec_kick,
     .drift = sec_drift,
-    .reunir = NULL, /* solo MPI */
+    .reunir = NULL, /* solo MPI y CUDA */
     .cerrar = sec_cerrar,
 };

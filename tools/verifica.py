@@ -5,7 +5,8 @@ NumPy, con el mismo núcleo que el dominio (docs/ALGORITMO.md, módulo `fuerzas`
 Si se pasa --energy, revisa además la deriva de energía del CSV.
 
 Umbrales (docs/PLAN_DESARROLLO.md, sección 8):
-- θ = 0: error relativo máximo < 1e-10 (< 1e-5 con --float, para CUDA).
+- θ = 0: error relativo máximo < 1e-10 (< 1e-5 con --float, para CUDA, por la
+  precisión mixta de su kernel de fuerzas).
 - θ > 0: mediana del error relativo, con un límite según θ (el error aceptable crece
   con θ): < 1e-2 hasta θ = 0,5; < 2e-2 hasta 0,7; < 5e-2 hasta 1. Con θ > 1 es
   informativa.
@@ -25,7 +26,7 @@ import sys
 import numpy as np
 
 UMBRAL_EXACTO = 1e-10  # θ = 0, float64
-UMBRAL_EXACTO_FLOAT = 1e-5  # θ = 0, kernel de fuerzas en float (CUDA)
+UMBRAL_EXACTO_FLOAT = 1e-5  # θ = 0, kernel de fuerzas en precisión mixta (CUDA)
 # Límite de la mediana para θ > 0: pares (θ máximo, límite) en orden creciente. Cada θ
 # usa el primer par con θ ≤ θ máximo; con θ > 1 la mediana es informativa. Cada límite
 # deja al menos 1,5× sobre la mediana de la versión secuencial en las tres

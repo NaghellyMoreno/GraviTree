@@ -79,7 +79,7 @@ gravitree/
 
 Todas las versiones leen y escriben lo mismo, de modo que un solo script verifica las cinco y otro las grafica.
 
-**Entrada.** Archivo de texto con N filas y 7 columnas separadas por espacios: `x y z vx vy vz m`. Las líneas que empiezan con `#` son comentarios. Se trabaja en doble precisión; la única excepción es el kernel de fuerzas de CUDA, en `float`, y se documenta.
+**Entrada.** Archivo de texto con N filas y 7 columnas separadas por espacios: `x y z vx vy vz m`. Las líneas que empiezan con `#` son comentarios. Se trabaja en doble precisión; la única excepción es v5 CUDA, con el kernel de fuerzas en precisión mixta: dx = p − x_i y la acumulación de aceleraciones en double; |d|², la raíz, la división y f·dx en float (sección 8).
 
 **Parámetros comunes:**
 
@@ -202,7 +202,7 @@ Cada fase termina con un criterio de salida verificable y una etiqueta en git. L
 ### Fase 6 · Medición y análisis
 
 - Escalado con p = 1, 2, 4, 6, 8, 12 y 16 en los equipos de escritorio (6 núcleos y 12 hilos), incluido el efecto de usar más procesos que núcleos.
-- Desglose por fase en la GPU.
+- Desglose por fase en la GPU, y el costo de la precisión mixta del kernel de fuerzas de v5 frente a todo en `float` (sección 8).
 - Gráficas de speedup, eficiencia y fases con `tools/graficas.py` y la página `web/resultados.html`.
 - Análisis de dónde se aplanan las curvas: núcleos físicos frente a hilos virtuales, ancho de banda de memoria y fracción secuencial.
 
@@ -247,7 +247,7 @@ La verificación de correctitud nunca se considera extensión.
 
 | θ | Criterio |
 | --- | --- |
-| θ = 0 | Error máximo < 10⁻¹⁰ (10⁻⁵ en CUDA por usar `float`) |
+| θ = 0 | Error máximo < 10⁻¹⁰ (10⁻⁵ en CUDA, por la precisión mixta de su kernel de fuerzas) |
 | 0 < θ ≤ 0,5 | Mediana < 10⁻² |
 | 0,5 < θ ≤ 0,7 | Mediana < 2·10⁻² |
 | 0,7 < θ ≤ 1 | Mediana < 5·10⁻² |
@@ -310,7 +310,19 @@ Medido con N = 2 000 (`resultados/verificacion_openmp.csv` y `verificacion_pthre
 
 - **v1 multiprocessing:** como v3 y v4, porque usa el mismo árbol global.
 - **v2 MPI:** cada proceso usa su árbol local y el árbol esencial, no el global, así que la aceptación de celdas no es la misma que en la secuencial. Con θ > 0 se compara como en la prueba E2 del dominio: la mediana y el p99 del error frente a la suma directa tienen que ser ≤ 1,1× los de la secuencial. Con θ = 0, el error máximo frente a la suma directa tiene que ser < 10⁻¹⁰.
-- **v5 CUDA:** con θ = 0, < 10⁻⁵, por usar `float`. Su comparación con la secuencial se fija cuando se mida.
+- **v5 CUDA:** kernel de fuerzas en precisión mixta: dx = p − x_i y la acumulación de aceleraciones en double; |d|², la raíz, la división y f·dx en float. El criterio es el de la tabla: con θ = 0, error máximo < 10⁻⁵ con `verifica.py --float`. **Comparación con la secuencial:** con θ > 0, el p99 de |a_i − sec_i| / |sec_i| < 10⁻⁵, la misma tolerancia de `float` que con θ = 0, y las interacciones de cada partícula iguales a las de C. Con el núcleo en precisión mixta no puede ser bit a bit, así que `tools/matriz_verificacion.sh -f` aplica el p99 < 10⁻⁵ también con θ = 0; el máximo, las partículas que pasan de 10⁻⁵ y la diferencia de energía son datos, por la misma razón que con p > 1: el árbol de la GPU suma las prefijas en otro orden y una celda en el borde del criterio de apertura puede cambiar de decisión. El programa no escribe las interacciones, así que las comprueban las pruebas de v5 (`pruebas.cu`): con el mismo árbol, iguales a las de `acc_rango` de C en las tres distribuciones y con los θ de la matriz.
+
+  La variante se eligió midiendo con NumPy en `float32` la suma directa (θ = 0) de las tres distribuciones con N = 2 000. En la tabla va el peor caso de las tres:
+
+  | Qué va en `double` | Error máximo | Margen frente a 10⁻⁵ |
+  | --- | --- | --- |
+  | Nada (todo en `float`) | 7,7·10⁻⁶ | 1,3× |
+  | La suma (posiciones y resta en `float`) | 7,3·10⁻⁶ | 1,4× |
+  | La resta (suma en `float`) | 2,9·10⁻⁶ | 3,4× |
+  | La resta y la suma (la elegida) | 3,6·10⁻⁷ | 27× |
+  | Todo (como C) | 1,3·10⁻¹⁴ (la suma directa de v5 en `double` contra NumPy) | — |
+
+  Con posiciones en `float` (error de ~6·10⁻⁸) y vecinos a distancia ε = 0,01, `dx` ya tiene un error relativo de ~6·10⁻⁶; y el error de una suma en `float` crece con N. En la T4 el `double` va 32 veces más lento que el `float`: el costo de la precisión mixta frente a todo en `float` se mide en la fase 6.
 
 **v1:** su matriz (`resultados/verificacion_multiprocessing.csv`, p ∈ {1, 2, 4, 6} y las tres estrategias, con la secuencial de Python como referencia) da 423 filas que pasan, 0 que fallan y 315 informativas, con diferencia 0 frente a la secuencial en todas (detalle en `ALGORITMO.md`, «Plan de paralelización de v1»).
 
@@ -320,5 +332,22 @@ Medido con N = 2 000 (`resultados/verificacion_openmp.csv` y `verificacion_pthre
 - **Informativas:** las 18 de energía con θ > 0 en cúmulos y concentrado (3c) y las 24 de diferencia de energía con la referencia con p > 1.
 - **Resultado:** con θ > 0, la mediana y el p99 de v2 son los de la referencia en sus 3 cifras, en las tres distribuciones y con p ∈ {2, 4} (la razón con la referencia es 1,0000 ± 10⁻⁴, por el redondeo del límite). La diferencia de energía con la referencia es 0 con θ = 0, ≤ 4·10⁻¹⁴ con θ > 0, salvo cúmulos con θ = 0,5 (2,5·10⁻⁹) y concentrado con θ = 0,7 (2,9·10⁻⁷). En el paso 0 ninguna partícula difiere más de 10⁻¹⁰ de la referencia (máximo 4,7·10⁻¹³), y la diferencia de energía aparece de golpe en un solo paso (el 44 y el 31), primero en la cinética: es la celda en el borde de la explicación del p99, durante los 100 pasos (detalle en `ALGORITMO.md`, «Lo medido»).
 - **La matriz detecta un error de v2:** con un motor mutado (en un clon, no se subió) que ignora la LET del proceso 0, la matriz termina con código 1 (detalle en `ALGORITMO.md`, «Plan de paralelización de v2»).
+
+**v5:** su matriz (`resultados/verificacion_cuda.csv`, en la T4 de Colab: `tools/matriz_verificacion.sh cuda gravitree_cuda -p 1 -f -v "" -v "--no-ordenar"`, con la secuencial de C como referencia) da 60 filas que pasan, 0 que fallan y 84 informativas. `--no-ordenar` da los mismos valores que sin la opción en todas las filas. Frente a la secuencial, ninguna partícula pasa de 10⁻⁵ y el p99 queda al menos 64 veces por debajo del límite; las interacciones de cada partícula son iguales a las de C en las tres distribuciones con los cuatro θ (pruebas de v5, con el mismo árbol). Valores sin opciones:
+
+| Distribución | θ | p99 | Máximo | Partículas > 10⁻⁵ | Energía |
+| --- | --- | --- | --- | --- | --- |
+| Uniforme | 0 | 1,2·10⁻⁷ | 3,2·10⁻⁷ | 0 | 1,0·10⁻⁹ |
+| Uniforme | 0,3 | 1,2·10⁻⁷ | 3,5·10⁻⁷ | 0 | 5,8·10⁻¹⁰ |
+| Uniforme | 0,5 | 1,3·10⁻⁷ | 3,5·10⁻⁷ | 0 | 4,3·10⁻¹⁰ |
+| Uniforme | 0,7 | 1,5·10⁻⁷ | 5,1·10⁻⁷ | 0 | 7,9·10⁻¹¹ |
+| Cúmulos | 0 | 8,9·10⁻⁸ | 1,5·10⁻⁷ | 0 | 6,2·10⁻⁸ |
+| Cúmulos | 0,3 | 8,6·10⁻⁸ | 3,2·10⁻⁷ | 0 | 4,2·10⁻⁸ |
+| Cúmulos | 0,5 | 8,5·10⁻⁸ | 3,3·10⁻⁷ | 0 | 3,6·10⁻⁸ |
+| Cúmulos | 0,7 | 1,1·10⁻⁷ | 4,9·10⁻⁷ | 0 | 4,5·10⁻⁸ |
+| Concentrado | 0 | 7,7·10⁻⁸ | 1,0·10⁻⁷ | 0 | 6,1·10⁻⁸ |
+| Concentrado | 0,3 | 6,8·10⁻⁸ | 9,4·10⁻⁸ | 0 | 3,5·10⁻⁸ |
+| Concentrado | 0,5 | 7,2·10⁻⁸ | 1,3·10⁻⁷ | 0 | 4,6·10⁻⁸ |
+| Concentrado | 0,7 | 8,6·10⁻⁸ | 1,7·10⁻⁷ | 0 | 4,3·10⁻⁸ |
 
 **Dominio en C frente a dominio en Python:** coincidencia casi a precisión de máquina.
