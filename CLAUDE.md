@@ -30,7 +30,7 @@ Capas: dominio → aplicación → adaptadores → versiones → presentación.
 **`simulacion` es dueña del leapfrog:** orquesta *kick–drift–kick* llamando al puerto y mide cada llamada como una fase separada. Ninguna versión implementa su propio bucle de pasos.
 
 **Medición:**
-- La comunicación interna de una versión (en MPI, los `Alltoallv` de `ordenar` y de `construir_arbol`) se registra con `medicion_sumar(fase, segundos)` de `aplicacion/medicion`, y `simulacion` la resta de la fase que la contiene. Así `comunicacion` refleja toda la comunicación de MPI.
+- La comunicación interna de una versión se registra con `medicion_sumar(fase, segundos)` de `aplicacion/medicion`, y `simulacion` la resta de la fase que la contiene; en MPI son las llamadas MPI de `ordenar` y de `construir_arbol` (`Allreduce`, `Allgather`, `Alltoall` y `Alltoallv`). Así `comunicacion` refleja toda la comunicación de MPI.
 - La energía (cálculo y `reunir`) y el `--dump-acc` no se cronometran. Las mediciones de escalado se corren **sin `--energy`**.
 - Si existe `reunir`, el potencial con árbol (N > `ENERGIA_N_DIRECTA`) usa un árbol nuevo de las partículas reunidas, no el árbol del paso (en Python y en C).
 

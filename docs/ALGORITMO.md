@@ -93,7 +93,7 @@ python tools/verifica.py --input IC --acc ACC.bin --eps 0.01 --theta 0.5 [--ener
 | `kick` y `drift` (se suman) | `integracion` |
 | `reunir` (solo MPI) y toda comunicación interna registrada con `medicion_sumar` | `comunicacion` |
 
-- **Comunicación interna.** Si una versión se comunica dentro de una llamada (en MPI, los `Alltoallv` de `ordenar` y de `construir_arbol`), registra ese tiempo con `medicion_sumar(fase, segundos)`. `simulacion` lo resta de la fase que lo contiene. Así `comunicacion` es toda la comunicación de MPI, y `orden`, `construccion` y `recorrido` son solo cálculo.
+- **Comunicación interna.** Si una versión se comunica dentro de una llamada, registra ese tiempo con `medicion_sumar(fase, segundos)`; en MPI son las llamadas MPI de `ordenar` y de `construir_arbol` (`Allreduce`, `Allgather`, `Alltoall` y `Alltoallv`). `simulacion` lo resta de la fase que lo contiene. Así `comunicacion` es toda la comunicación de MPI, y `orden`, `construccion` y `recorrido` son solo cálculo.
 - **La energía no se cronometra.** El cálculo de la energía de `--energy` y el `reunir` que necesita no entran en ninguna fase, y tampoco el `--dump-acc` del paso 0. Las mediciones de escalado se corren **sin `--energy`**.
 
 ## El algoritmo base

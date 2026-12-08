@@ -236,7 +236,7 @@ cerrar()
 
 **La energía no se cronometra.** Calcular la energía, y la llamada a `reunir` que necesita, no entra en ninguna fase. Igual con el `--dump-acc` del paso 0, que es solo para verificar. Las mediciones de escalado (`make bench`) se corren **sin `--energy`**.
 
-**Comunicación interna: `medicion_sumar`.** `aplicacion/medicion` ofrece `medicion_sumar(fase, segundos)`. Una versión la llama cuando se comunica dentro de una llamada al `Motor`; en MPI, por ejemplo, los `Alltoallv` de la redistribución en `ordenar` y del árbol esencial en `construir_arbol`:
+**Comunicación interna: `medicion_sumar`.** `aplicacion/medicion` ofrece `medicion_sumar(fase, segundos)`. Una versión la llama cuando se comunica dentro de una llamada al `Motor`; en MPI, las llamadas MPI de `ordenar` y de `construir_arbol` (`Allreduce`, `Allgather`, `Alltoall` y `Alltoallv`). Cada llamada se mide por separado, por ejemplo:
 
 ```
 t0 = medicion_reloj(); Alltoallv(...); medicion_sumar(FASE_COMUNICACION, medicion_reloj() - t0)
