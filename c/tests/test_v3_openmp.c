@@ -27,8 +27,8 @@
  *      grupos repetidos que obligan a crecer la memoria del árbol.
  *  O6. el ejecutable con --medir-reserva imprime en stderr la línea
  *      reserva_nivel,…,construccion,…,fraccion,… con la fracción en (0, 1);
- *      sin la opción, no la imprime; con un valor (--medir-reserva 0)
- *      termina con código 2, como v4.
+ *      sin la opción, no la imprime; con un valor distinto de "1"
+ *      ("0", "no" o "2") termina con código 2 y no la imprime.
  *
  * Las partículas se generan con semilla fija (sin io), con splitmix64 y
  * uniforme01 de apoyo/generadores, en el orden del archivo (perm identidad).
@@ -458,7 +458,8 @@ static int correr_v3(const char *extra, char *linea, size_t tam, int *veces) {
  * Con --medir-reserva, cerrar imprime una línea
  *   reserva_nivel,<s>,construccion,<s>,fraccion,<reserva/construccion>
  * en stderr. reserva_nivel es parte de construir_arbol, así que la fracción
- * está en (0, 1). Sin la opción no se mide nada y la línea no aparece.
+ * está en (0, 1). Sin la opción no se mide nada y la línea no aparece. Con
+ * un valor ("0", "no", "2") el programa termina con código 2 antes de medir.
  */
 static void prueba_medir_reserva(void) {
   char linea[512];
@@ -484,12 +485,17 @@ static void prueba_medir_reserva(void) {
   revisar("O6 sin la opción: código 0 y ninguna línea reserva_nivel",
           codigo == 0 && veces == 0);
 
-  /* La opción no lleva valor: «0» no la desactiva, es un error. */
-  codigo = correr_v3("--medir-reserva 0", linea, sizeof linea, &veces);
-  char texto[128];
-  snprintf(texto, sizeof texto,
-           "O6 --medir-reserva 0: termina con código 2 (dio %d)", codigo);
-  revisar(texto, codigo == 2);
+  /* Solo vale la forma sin valor ("1"): otro valor es un parámetro inválido,
+   * como un --schedule desconocido. */
+  const char *invalidas[] = {"--medir-reserva 0", "--medir-reserva no",
+                             "--medir-reserva 2"};
+  for (size_t k = 0; k < sizeof invalidas / sizeof invalidas[0]; k++) {
+    codigo = correr_v3(invalidas[k], linea, sizeof linea, &veces);
+    char texto[128];
+    snprintf(texto, sizeof texto,
+             "O6 %s: código 2 y ninguna línea reserva_nivel", invalidas[k]);
+    revisar(texto, codigo == 2 && veces == 0);
+  }
 }
 
 int main(void) {

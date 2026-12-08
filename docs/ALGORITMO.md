@@ -45,13 +45,13 @@ En Plummer se descarta el 1 % exterior de la masa. El archivo golden es `tests/g
 | `--particion` | v2 MPI | `conteo`, `costo` | `conteo` (pasa a `costo` cuando exista) |
 | `--schedule` | v3 OpenMP | `static`, `dynamic` | `dynamic` |
 | `--chunk` | v3 OpenMP y v4 pthreads | entero > 0 | `64` |
-| `--medir-reserva` | v3 OpenMP y v4 pthreads | sin valor (con un valor termina con código 2) | no mide |
+| `--medir-reserva` | v3 OpenMP y v4 pthreads | solo sin valor; otro valor (`0`, `no`…) es inválido | no mide |
 | `--block` | v5 CUDA | hilos por bloque | `128` |
 | `--ordenar` / `--no-ordenar` | v5 CUDA | sin valor | ordena; `--no-ordenar` lo desactiva |
 
 - **Cómo se leen.** La línea de comandos guarda toda opción que no sea común como un par `clave=valor`: `--clave valor` o `--clave=valor`, con la clave sin guiones. Una opción sin valor, como `--no-ordenar`, se guarda con valor `"1"`. Caben como máximo 16; con más, el programa termina con un error.
 - Cada versión lee sus opciones solo con `param_extra(par, clave, por_defecto)`, que devuelve el texto del valor o `por_defecto` si la opción no se pasó (detalle en `docs/ARQUITECTURA.md`). Si una opción se repite, gana la última. El `por_defecto` que pasa cada versión es el de la tabla anterior.
-- **`--medir-reserva`** mide la fracción serial de la construcción (`arbol_reservar_nivel`, ver `arbol`). Con la opción, la versión acumula en su estado privado, con `medicion_reloj` antes y después, el tiempo de `arbol_reservar_nivel` y el de todo `construir_arbol`. Al cerrar imprime una línea en stderr: `reserva_nivel,<segundos>,construccion,<segundos>,fraccion,<reserva/construccion>`, con lo acumulado en todos los pasos (también el paso 0). No es una fase del contrato: el CSV de tiempos sigue con sus 5 fases y `medicion_sumar` sigue siendo solo para la comunicación interna. Sin la opción no se lee el reloj, así que las corridas normales no pagan nada.
+- **`--medir-reserva`** mide la fracción serial de la construcción (`arbol_reservar_nivel`, ver `arbol`). Solo acepta la forma sin valor, que `cli` guarda como `"1"`: con cualquier otro valor (`--medir-reserva 0`) el programa termina con código 2, igual que con un `--schedule` inválido. Con la opción, la versión acumula en su estado privado, con `medicion_reloj` antes y después, el tiempo de `arbol_reservar_nivel` y el de todo `construir_arbol`. Al cerrar imprime una línea en stderr: `reserva_nivel,<segundos>,construccion,<segundos>,fraccion,<reserva/construccion>`, con lo acumulado en todos los pasos (también el paso 0). No es una fase del contrato: el CSV de tiempos sigue con sus 5 fases y `medicion_sumar` sigue siendo solo para la comunicación interna. Sin la opción no se lee el reloj, así que las corridas normales no pagan nada.
 - **`-p`** es la única fuente del número de hilos o procesos. En MPI lo da el tamaño del comunicador (`mpirun -n`), no `-p`.
 
 **Salidas.**
