@@ -14,7 +14,7 @@ from mpi4py import MPI
 
 from gravitree.adaptadores.cli import MAIN_ERR_EJECUCION, MAIN_ERR_PARAMETROS
 from gravitree.aplicacion.medicion import FASE_COMUNICACION, medicion_reloj, medicion_sumar
-from gravitree.dominio.arbol import EST_N_NODOS, arbol_construir
+from gravitree.dominio.arbol import arbol_construir
 from gravitree.dominio.caja import caja_raiz
 from gravitree.dominio.esencial import caja_ajustada
 from gravitree.dominio.fuerzas import acc_indices
@@ -27,7 +27,7 @@ from gravitree.versiones.v2_mpi.esencial_local import (
     combinado_armar,
     let_empacar,
 )
-from gravitree.versiones.v2_mpi.intercambio import Intercambio, desplazamientos, intercambiar
+from gravitree.versiones.v2_mpi.intercambio import Intercambio, intercambiar, intercambiar_let
 from gravitree.versiones.v2_mpi.opciones import Bytes, opciones_validar
 from gravitree.versiones.v2_mpi.particulas_locales import (
     PocasParticulas,
@@ -177,34 +177,11 @@ class MotorMPI:
             self.combinado = (arbol, ps.pos, ps.m, np.arange(n, dtype=np.int64))
             return arbol
 
-        # La caja ajustada y el n_nodos del árbol local de cada proceso: 7 float64.
-        mio = np.array([*caja_ajustada(ps.pos, 0, n), arbol[7][EST_N_NODOS]], dtype=np.float64)
-        todas = np.empty((self.size, 7))
-        self._mpi(self.comm.Allgather, mio, todas)
-        self.n_nodos = todas[:, 6].astype(np.int64)
-
-        envia = np.zeros(self.size, dtype=np.int64)
-        desde = 0
-        for r in range(self.size):  # contiguo por destino, en orden de proceso
-            if r != self.rank:
-                caja_r = tuple(float(x) for x in todas[r, :6])
-                est = self.esencial
-                envia[r] = let_empacar(est, arbol, ps.pos, ps.m, caja_r, self.theta, desde)
-                desde += envia[r]
-        recibe = np.empty(self.size, dtype=np.int64)
-        self._mpi(self.comm.Alltoall, envia, recibe)
+        self.recibo_let, recibo, recibe, self.n_nodos = intercambiar_let(
+            self.esencial, self.comm, self._mpi, let_empacar, arbol, ps, self.theta, self.recibo_let
+        )
         if self.bytes is not None:
             self.bytes.sumar_let(recibe, self.n_nodos)
-
-        k = int(recibe.sum())
-        self.recibo_let = crecer(self.recibo_let, k, False)
-        recibo = self.recibo_let[:k]
-        e, r = envia * COLUMNAS_LET, recibe * COLUMNAS_LET
-        self._mpi(
-            self.comm.Alltoallv,
-            [self.esencial.envio[:desde], (e, desplazamientos(e)), MPI.DOUBLE],
-            [recibo, (r, desplazamientos(r)), MPI.DOUBLE],
-        )
         self.combinado = combinado_armar(self.esencial, ps.pos, ps.m, recibo, ps.caja)
         return arbol
 

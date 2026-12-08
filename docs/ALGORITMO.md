@@ -453,7 +453,7 @@ v2 reparte las partículas por tramos de la curva Morton: cada proceso de MPI ti
 - `motor.py`: `MotorMPI`.
 - `particulas_locales.py`: buffers con capacidad, vistas `[:n]` y el primer reparto.
 - `particion.py`: la bisección de los separadores.
-- `intercambio.py`: la partición y el `Alltoallv` de `ordenar` (sale de `motor.py` para que cada módulo quede corto).
+- `intercambio.py`: la partición y el `Alltoallv` de `ordenar`, y el intercambio de la LET de `construir_arbol` (`Allgather` de las cajas, empaque por destino, `Alltoall` y `Alltoallv`); sale de `motor.py` para que cada módulo quede corto.
 - `esencial_local.py`: el empaque de la LET y el árbol combinado, sin MPI (E7c los compara bit a bit con la simulación de E7).
 - `reunion.py`: el `reunir` al 0 (sale de `motor.py`, como el intercambio; el indicador `reunido` y la vuelta a `[:n0]` siguen en el motor).
 - `opciones.py`: la validación de `-p`, `--particion` y `--medir-bytes`, y los contadores de `--medir-bytes`, sin MPI.
