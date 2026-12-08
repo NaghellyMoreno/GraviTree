@@ -1,0 +1,91 @@
+GraviTree · Fase 5, verificación de v3 (OpenMP)
+================================================
+
+Fecha: 2026-12-08 (corridas entre las 07:29 y las 07:38, hora local -05:00).
+Equipo: WSL2 (Linux 6.6.87.2), Ryzen 5 5600X (6 núcleos / 12 hilos).
+
+Commit
+------
+No corrió sobre main. Corrió sobre la rama fix/v3-medir-reserva, commit 9af0e6e
+(«docs: tamaño estimado de v3 y v4»), que sale de main eec25fe («feat(v3):
+construir_arbol en paralelo por niveles y --medir-reserva»).
+La única diferencia de código C con main es la validación de --medir-reserva
+(c/src/versiones/v3_openmp.c y su prueba); no se usa en estas corridas.
+Los binarios los compiló `make test` a las 07:18-07:19, con el código C que
+quedó en e2d0a95 y 9af0e6e (el segundo commit solo toca docs/).
+
+Compilación (comandos que da `make -n -B openmp secuencial`)
+-------------------------------------------------------------
+gcc 15.2.0 (Ubuntu 15.2.0-16ubuntu1), como CC y como OMPCC.
+
+build/omp/gravitree_openmp (v3):
+  gcc -Ic/include -std=gnu11 -O2 -Wall -Wextra -fopenmp -DNDEBUG \
+      c/src/dominio/*.c c/src/aplicacion/*.c c/src/adaptadores/*.c \
+      c/src/versiones/v3_openmp.c c/src/versiones/main_openmp.c \
+      -o build/omp/gravitree_openmp -lm
+
+build/cc/gravitree_secuencial (comparación):
+  gcc -Ic/include -std=gnu11 -O2 -Wall -Wextra -DNDEBUG \
+      c/src/dominio/*.c c/src/aplicacion/*.c c/src/adaptadores/*.c \
+      c/src/versiones/secuencial.c c/src/versiones/main_secuencial.c \
+      -o build/cc/gravitree_secuencial -lm
+
+Python 3.12.16 y NumPy 2.5.5 (entorno conda «gravitree») para genera.py y
+verifica.py.
+
+Entradas
+--------
+uniforme.txt     copia de tests/golden/ic_2000.txt (N = 2000, seed 42)
+cumulos.txt      python tools/genera.py --dist cumulos -n 2000 --output cumulos.txt
+concentrado.txt  python tools/genera.py --dist concentrado -n 2000 --output concentrado.txt
+g_*.txt          las tres distribuciones con -n 100000 (medición de balance de carga)
+(semilla por defecto de genera.py: 42)
+
+Cómo se ejecuta matriz.sh
+-------------------------
+Desde la raíz del repositorio (usa ./build/omp/gravitree_openmp y
+tools/verifica.py con rutas relativas), con el entorno activo y las tres
+entradas de N = 2000 en la carpeta que se pasa como argumento:
+
+  cd ~/concurrente/GraviTree
+  source ~/miniconda3/etc/profile.d/conda.sh && conda activate gravitree
+  make openmp
+  rm -f ~/gravitree_f5/registro.txt     # matriz.sh agrega al final con >>
+  ~/gravitree_f5/matriz.sh ~/gravitree_f5
+
+Recorre 3 distribuciones × θ (0; 0,3; 0,5; 0,7) × p (1, 2, 4, 6, 12) ×
+--schedule (static, dynamic) = 120 corridas de 100 pasos (dt = 0,001,
+ε = 0,01). Cada corrida pasa por verifica.py y deja una línea en registro.txt.
+En la terminal imprime solo las fallas y el total. Tardó 5 min 40 s.
+
+Archivos que quedaron de la última corrida de cada experimento (se
+sobrescriben): acc.bin, e.csv y err.txt (matriz: concentrado, θ = 0,7, p = 12,
+dynamic); sec.bin, sec.csv, omp.bin y omp.csv (comparación con la secuencial:
+concentrado, θ = 0,5); x.bin y x.csv (última corrida de dt); t.csv (última
+corrida de balance de carga).
+
+Resultados: matriz (N = 2000, 100 pasos)
+----------------------------------------
+Para cada distribución y θ, las 10 combinaciones de p y schedule dan los mismos
+números. Criterios: θ = 0, error máximo < 1e-10; θ > 0, mediana < 1e-2;
+energía, max |E_t − E_0|/|E_0| < 1e-3.
+
+  distribución  θ = 0               θ = 0,3             θ = 0,5             θ = 0,7
+  uniforme      pasa                pasa                pasa                falla mediana 1,005e-2
+  cúmulos       pasa                pasa                falla energía 1,7e-3  falla energía 4,2e-3
+  concentrado   falla energía 5,0e-3  falla energía 3,5e-3  falla energía 3,6e-3  falla energía 6,9e-3
+
+50 de 120 corridas pasan y 70 fallan (7 casos × 10 corridas). La versión secuencial da lo mismo: con θ = 0,
+aceleraciones y energía idénticas bit a bit; con θ > 0, diferencia relativa en
+las aceleraciones de ~1e-9 (orden de las sumas del centro de masa).
+
+Resultados: deriva de energía con θ = 0 y dt decreciente
+--------------------------------------------------------
+Tiempo total 0,1 (pasos = 0,1/dt), p = 12. Deriva máxima |E_t − E_0|/|E_0|:
+
+  distribución  dt = 0,001  0,0005   0,00025  0,000125
+  cúmulos       8,4e-4      2,1e-4   5,4e-5   1,3e-5
+  concentrado   5,0e-3      1,4e-3   3,4e-4   8,6e-5
+
+Baja ~4 veces cada vez que dt se reduce a la mitad: leapfrog de orden 2. El
+integrador está bien; dt = 0,001 es grande para las distribuciones densas.
