@@ -121,6 +121,19 @@ void acc_rango(const Arbol *a, Particulas *ps, int desde, int hasta,
   }
 }
 
+void acc_indices(const Arbol *a, Particulas *ps, const int *indices, int desde,
+                 int hasta, double theta, double eps, int *interacciones) {
+  for (int k = desde; k < hasta; k++) {
+    int i = indices[k];
+    double acc[3];
+    acc_particula(a, ps, i, theta, eps, acc,
+                  interacciones != NULL ? &interacciones[i] : NULL);
+    ps->ax[i] = acc[0];
+    ps->ay[i] = acc[1];
+    ps->az[i] = acc[2];
+  }
+}
+
 void acc_directa(Particulas *ps, int desde, int hasta, double eps) {
   double eps2 = eps * eps;
   for (int i = desde; i < hasta; i++) {
