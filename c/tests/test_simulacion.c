@@ -1,16 +1,20 @@
 /*
- * test_simulacion.c: pruebas de simulacion y del puerto Salidas (S1 a S5).
+ * test_simulacion.c: pruebas de simulacion y del puerto Salidas (S1 a S5 y
+ * S8).
  *
  * Las salidas son falsas: guardan en memoria lo que main escribiría en
  * archivos. Los motores falsos copian motor_secuencial y cambian una o dos
  * funciones, así el cálculo sigue siendo el de verdad.
  */
+#include "gravitree/arbol.h"
 #include "gravitree/dominio.h"
 #include "gravitree/io.h"
 #include "gravitree/medicion.h"
 #include "gravitree/motor.h"
 #include "gravitree/simulacion.h"
 #include "gravitree/versiones.h"
+
+#include "apoyo/generadores.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -461,12 +465,93 @@ static void test_s5(void) {
   memoria_destruir(&mem);
 }
 
+/* ---- S8: la energía después de un reunir que cambia n ---- */
+
+#define N_S8 6000  /* > ENERGIA_N_DIRECTA: el potencial va con árbol */
+#define N0_S8 1500 /* las del proceso 0 */
+
+/* Cuenta de la raíz del árbol que devolvió construir_arbol del motor parcial.
+ */
+static int cuenta_raiz_s8 = -1;
+
+/*
+ * Motor parcial: imita al proceso 0 de v2 sin MPI. ordenar ordena las N con
+ * la caja global (con motor_secuencial) y deja ps->n = N0_S8, que es la
+ * vista [0, N0_S8) de los mismos arreglos; construir_arbol construye el
+ * árbol de esas N0_S8 (el árbol local); reunir vuelve a poner ps->n = N_S8.
+ */
+static void parcial_ordenar(Particulas *ps) {
+  ps->n = N_S8;
+  motor_secuencial.ordenar(ps);
+  ps->n = N0_S8;
+}
+static void parcial_construir(const Particulas *ps, Arbol *a) {
+  motor_secuencial.construir_arbol(ps, a);
+  cuenta_raiz_s8 = a->cuenta[0];
+}
+static void parcial_reunir(Particulas *ps) { ps->n = N_S8; }
+
+/* N_S8 uniformes con velocidad (la cinética no es 0), semilla fija. */
+static Particulas particulas_s8(void) {
+  Particulas ps = generar_uniforme(N_S8, 8);
+  uint64_t estado = 88;
+  for (int i = 0; i < ps.n; i++) {
+    ps.vx[i] = uniforme01(&estado) - 0.5;
+    ps.vy[i] = uniforme01(&estado) - 0.5;
+    ps.vz[i] = uniforme01(&estado) - 0.5;
+  }
+  return ps;
+}
+
+static void test_s8(void) {
+  printf("S8: energía con N = 6000 después de un reunir que cambia n\n");
+  revisar("N_S8 > ENERGIA_N_DIRECTA", N_S8 > ENERGIA_N_DIRECTA);
+  Parametros par = parametros(0, 0.5);
+
+  Particulas ref = particulas_s8();
+  Memoria mem_ref = memoria_crear(ref.n, par.steps);
+  Salidas sal_ref = salidas(&mem_ref, 0, 1, 0);
+  int r = simulacion_ejecutar(&motor_secuencial, &par, &ref, &sal_ref);
+  revisar("secuencial: devuelve 0", r == 0);
+
+  Motor m = motor_secuencial;
+  m.nombre = "parcial";
+  m.ordenar = parcial_ordenar;
+  m.construir_arbol = parcial_construir;
+  m.reunir = parcial_reunir;
+  Particulas ps = particulas_s8();
+  Memoria mem = memoria_crear(ps.n, par.steps);
+  Salidas sal = salidas(&mem, 0, 1, 0);
+  r = simulacion_ejecutar(&m, &par, &ps, &sal);
+  revisar("parcial: devuelve 0", r == 0);
+  revisar("el árbol del paso es solo de las del proceso 0",
+          cuenta_raiz_s8 == N0_S8);
+  revisar("reunir dejó las N en ps", ps.n == N_S8);
+
+  int filas = mem.n_energia == 1 && mem_ref.n_energia == 1;
+  revisar("una fila de energía en cada corrida", filas);
+  if (filas) {
+    FilaEnergia e = mem.energia[0], e_ref = mem_ref.energia[0];
+    printf("        cinética %.17g / %.17g, potencial %.17g / %.17g\n",
+           e.cinetica, e_ref.cinetica, e.potencial, e_ref.potencial);
+    revisar("cinética bit a bit con la secuencial",
+            memcmp(&e.cinetica, &e_ref.cinetica, sizeof(double)) == 0);
+    revisar("potencial_bh con el árbol de las N reunidas, bit a bit",
+            memcmp(&e.potencial, &e_ref.potencial, sizeof(double)) == 0);
+  }
+  memoria_destruir(&mem);
+  memoria_destruir(&mem_ref);
+  particulas_destruir(&ps);
+  particulas_destruir(&ref);
+}
+
 int main(void) {
   test_s1();
   test_s2();
   test_s3();
   test_s4();
   test_s5();
+  test_s8();
   if (fallas > 0) {
     printf("test_simulacion: %d fallas\n", fallas);
     return 1;

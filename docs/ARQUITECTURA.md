@@ -95,7 +95,7 @@ class Motor(Protocol):
 | `perm` | `ordenar` | `construir_arbol`, salidas | `perm[k]` = índice en el archivo original de la partícula que está en la posición `k`. `ordenar` la compone con la del paso anterior, así que siempre apunta al orden del archivo; `--dump-acc` la usa para deshacer el orden |
 | `caja` | `ordenar` | `construir_arbol` | Cubo raíz de este paso (`caja_raiz`), con el que se calcularon las claves |
 
-En Python, `Particulas` es un `@dataclass` de la capa de aplicación (`aplicacion/particulas.py`), no del dominio, que no tiene clases y recibe los arreglos sueltos: `pos`, `v` y `acc` (N×3), `m`, `claves` (uint64), `perm` (int64) y la `caja`, que es la tupla `(min_x, min_y, min_z, lado)`. `ordenar` reescribe los arreglos en su lugar y nunca los reemplaza, para que en v1 puedan ser vistas de `SharedMemory` (detalle en `docs/ALGORITMO.md`, módulo 1).
+En Python, `Particulas` es un `@dataclass` de la capa de aplicación (`aplicacion/particulas.py`), no del dominio, que no tiene clases y recibe los arreglos sueltos: `pos`, `v` y `acc` (N×3), `m`, `claves` (uint64), `perm` (int64) y la `caja`, que es la tupla `(min_x, min_y, min_z, lado)`. `ordenar` reescribe los arreglos en su lugar y nunca los reemplaza, para que en v1 puedan ser vistas de `SharedMemory` (detalle en `docs/ALGORITMO.md`, módulo 1). En v2, donde n cambia de un paso a otro, los campos son vistas `[:n]` de buffers del motor, que el motor reasigna cuando n cambia; la memoria no se reemplaza (regla para v2, en el mismo módulo).
 
 **Índices y punteros.** Las funciones del dominio reciben las partículas como parámetro (`const Particulas *ps`); `Arbol` **no guarda punteros** a ellas. Por eso `celda_aceptable(a, ps, nodo, i, theta)` y `acc_particula(a, ps, i, theta, eps, acc, &interacciones)` reciben `ps`. `i`, `inicio` y `cuenta` son índices del arreglo **ordenado por Morton**, y `perm` los traduce al orden original del archivo.
 
@@ -155,7 +155,7 @@ typedef struct {
 const char *param_extra(const Parametros *par, const char *clave, const char *por_defecto);
 ```
 
-**`p` tiene una sola fuente.** `iniciar` recibe solo `par`, y el número de hilos o procesos es `par->p`. En MPI, el motor no usa `par->p`: toma el tamaño del comunicador (lo que dio `mpirun -n`).
+**`p` tiene una sola fuente.** `iniciar` recibe solo `par`, y el número de hilos o procesos es `par->p`. En MPI, el motor toma el tamaño del comunicador (lo que dio `mpirun -n`), y `par->p` tiene que coincidir con él: si no, `iniciar` termina con código 2, porque el CSV de tiempos escribe `par->p`.
 
 **`theta` y `eps` llegan en `iniciar(par)`.** Como el `Motor` no tiene parámetro de contexto, cada versión los guarda, junto con sus buffers de trabajo, en un único `static` privado de su archivo (ver `CLAUDE.md`), y `aceleraciones` los lee de ahí.
 
@@ -207,7 +207,7 @@ class Salidas(Protocol):
     escribir_tiempo: Callable[[int, str, float], int] | None        # (paso, fase, segundos)
 ```
 
-Lo implementa `SalidasArchivo` (`adaptadores/cli.py`), y `main_gravitree(motor, argv)` es el mismo programa que en C, con los códigos 0/1/2. El punto de entrada de una línea está en `versiones/secuencial.py`: `python -m gravitree.versiones.secuencial`; el de v1, en `versiones/v1_multiprocessing/__main__.py`: `python -m gravitree.versiones.v1_multiprocessing`. `make py` escribe en `build/py/` un envoltorio de una línea para cada una (`gravitree_secuencial` y `gravitree_multiprocessing`), para las herramientas que piden un ejecutable, como `tools/matriz_verificacion.sh`.
+Lo implementa `SalidasArchivo` (`adaptadores/cli.py`), y `main_gravitree(motor, argv, escribe=True)` es el mismo programa que en C, con los códigos 0/1/2. Con `escribe=False` no abre ni escribe nada, pero deja conectados los mismos miembros que pidió `par`, cada uno devolviendo 0: así los procesos de v2 distintos del 0 llaman a `reunir`, que es colectivo, en los mismos momentos que el 0, y solo el 0 escribe. En C no hay `escribe`, porque no hay versión MPI en C. El punto de entrada de una línea está en `versiones/secuencial.py`: `python -m gravitree.versiones.secuencial`; el de v1, en `versiones/v1_multiprocessing/__main__.py`: `python -m gravitree.versiones.v1_multiprocessing`. `make py` escribe en `build/py/` un envoltorio de una línea para cada una (`gravitree_secuencial` y `gravitree_multiprocessing`), para las herramientas que piden un ejecutable, como `tools/matriz_verificacion.sh`. El de v2, `gravitree_mpi`, lee `-p` (1 por defecto), calienta la caché de Numba con un solo proceso y hace `exec mpirun $MPIRUN_OPCIONES -n $p python -m mpi4py -m gravitree.versiones.v2_mpi`.
 
 ## El paso de tiempo: `simulacion` orquesta el leapfrog
 
@@ -225,23 +225,24 @@ repetir --steps veces:
     aceleraciones                                   # recorrido    (menos su comunicación interna)
     kick(dt/2)                                      # integracion
     si --energy: reunir (si existe) y escribir la energía del paso   # sin cronometrar
+                 # con reunir y N > ENERGIA_N_DIRECTA: potencial_bh con un árbol nuevo de las reunidas
 reunir (si existe)                                  # comunicacion
 cerrar()
 ```
 
-`simulacion` revisa `reunir != NULL` (o `is not None`) antes de llamarla; no pregunta qué versión es.
+`simulacion` revisa `reunir != NULL` (o `is not None`) antes de llamarla; no pregunta qué versión es. Por la misma revisión, cuando `reunir` existe y la energía se calcula con árbol (N > `ENERGIA_N_DIRECTA`), el potencial usa un árbol nuevo de las partículas reunidas y no el árbol del paso, que en MPI es solo el local del proceso 0 (ver `docs/ALGORITMO.md`, módulo 12). Vale también en CUDA, donde el árbol que arma `cuda_reunir` para la energía queda redundante.
 
 **Filas de `--timing`.** Cinco por paso, una por fase y en el orden de `medicion_nombre`, con `comunicacion` en 0 si no hubo. `paso = 0` es el cálculo inicial (sin *kick*, así que su `integracion` es 0) y `1..steps` son los demás. El `reunir` final se suma a la `comunicacion` del último paso, por eso las filas de un paso se escriben al empezar el siguiente.
 
 **La energía no se cronometra.** Calcular la energía, y la llamada a `reunir` que necesita, no entra en ninguna fase. Igual con el `--dump-acc` del paso 0, que es solo para verificar. Las mediciones de escalado (`make bench`) se corren **sin `--energy`**.
 
-**Comunicación interna: `medicion_sumar`.** `aplicacion/medicion` ofrece `medicion_sumar(fase, segundos)`. Una versión la llama cuando se comunica dentro de una llamada al `Motor`; en MPI, por ejemplo, los `Alltoallv` de la redistribución en `ordenar` y del árbol esencial en `aceleraciones`, y en CUDA la subida de las partículas a la GPU en el primer `ordenar`:
+**Comunicación interna: `medicion_sumar`.** `aplicacion/medicion` ofrece `medicion_sumar(fase, segundos)`. Una versión la llama cuando se comunica dentro de una llamada al `Motor`; en MPI, las llamadas MPI de `ordenar` y de `construir_arbol` (`Allreduce`, `Allgather`, `Alltoall` y `Alltoallv`), y en CUDA, la subida de las partículas a la GPU en el primer `ordenar`. Cada llamada se mide por separado, por ejemplo:
 
 ```
 t0 = medicion_reloj(); Alltoallv(...); medicion_sumar(FASE_COMUNICACION, medicion_reloj() - t0)
 ```
 
-`simulacion` lee cuánto se sumó a `comunicacion` durante cada llamada y **lo resta** del tiempo de la fase que la contiene. Ejemplo: si `aceleraciones` tardó 2,0 s y 0,3 s fueron `Alltoallv`, se anotan 1,7 s en `recorrido` y 0,3 s en `comunicacion`. Así `comunicacion` refleja **toda** la comunicación de MPI (la interna y la de `reunir`), y en CUDA todo el PCIe (la subida y la bajada final de `reunir`), y ningún tiempo se cuenta dos veces. Las versiones sin comunicación nunca llaman a `medicion_sumar`, y su `comunicacion` queda en 0.
+`simulacion` lee cuánto se sumó a `comunicacion` durante cada llamada y **lo resta** del tiempo de la fase que la contiene. Ejemplo: si `construir_arbol` tardó 2,0 s y 0,3 s fueron `Alltoallv`, se anotan 1,7 s en `construccion` y 0,3 s en `comunicacion`. Así `comunicacion` refleja **toda** la comunicación de MPI (la interna y la de `reunir`), y en CUDA todo el PCIe (la subida y la bajada final de `reunir`), y ningún tiempo se cuenta dos veces. Las versiones sin comunicación nunca llaman a `medicion_sumar`, y su `comunicacion` queda en 0.
 
 ## Cómo encaja cada versión
 
@@ -261,10 +262,11 @@ t0 = medicion_reloj(); Alltoallv(...); medicion_sumar(FASE_COMUNICACION, medicio
 
 | Necesidad | Funciones del dominio | Quién las usa |
 | --- | --- | --- |
-| Ordenar por clave | `ordenar_por_clave` (`qsort`) | La secuencial y el proceso principal de v1 |
+| Ordenar por clave | `ordenar_por_clave` (`qsort`) | La secuencial, el proceso principal de v1 y cada proceso de v2 (sobre sus claves locales) |
 | Ordenar por clave en paralelo | `radix_histograma`, `radix_dispersar` | OpenMP, pthreads |
 | Sumas prefijas en paralelo | `scan_bloque`, `scan_desplazar` | `prefijas` y `arbol` en todas; en paralelo, OpenMP y pthreads |
 | Árbol esencial de MPI | `distancia_a_caja`, `celdas_para_caja` | MPI |
+| Fuerzas sobre una lista de índices | `acc_indices` | MPI (las locales en el árbol combinado no son contiguas) |
 
 Las hojas de profundidad 21 pueden tener más de una partícula. Es la única excepción a «a lo sumo una partícula por hoja», y `acc_particula` hace suma directa dentro de ellas (ver `docs/ALGORITMO.md`, módulo `arbol`).
 

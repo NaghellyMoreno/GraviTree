@@ -68,7 +68,7 @@ static int volcar_acc(const Motor *m, Particulas *ps, const Salidas *sal) {
  * Una fila de energía, sin cronometrar. Se llama después del segundo kick:
  * ahí posiciones y velocidades corresponden al mismo instante. El árbol es
  * el del paso, construido con las posiciones de ahora (el kick no las
- * mueve).
+ * mueve), salvo si hay reunir.
  */
 static int escribir_energia(const Motor *m, const Parametros *par,
                             Particulas *ps, const Arbol *a, const Salidas *sal,
@@ -79,9 +79,23 @@ static int escribir_energia(const Motor *m, const Parametros *par,
     m->reunir(ps);
   int n = ps->n;
   double k = cinetica(ps, 0, n);
-  double w = n <= ENERGIA_N_DIRECTA
-                 ? potencial_directa(ps, 0, n, par->eps)
-                 : potencial_bh(a, ps, 0, n, par->theta, par->eps);
+  double w;
+  if (n <= ENERGIA_N_DIRECTA) {
+    w = potencial_directa(ps, 0, n, par->eps);
+  } else if (m->reunir != NULL) {
+    /*
+     * reunir cambió ps, así que el árbol del paso ya no lo describe (en MPI
+     * es el árbol local de un proceso): se construye uno temporal de las
+     * reunidas, con las claves y la caja que dejó reunir. Tampoco se
+     * cronometra.
+     */
+    Arbol *reunidas = arbol_crear(n);
+    arbol_construir(reunidas, ps);
+    w = potencial_bh(reunidas, ps, 0, n, par->theta, par->eps);
+    arbol_destruir(reunidas);
+  } else {
+    w = potencial_bh(a, ps, 0, n, par->theta, par->eps);
+  }
   return sal->escribir_energia(sal->ctx, paso, k, w);
 }
 
