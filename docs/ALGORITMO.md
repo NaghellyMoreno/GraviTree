@@ -45,11 +45,13 @@ En Plummer se descarta el 1 % exterior de la masa. El archivo golden es `tests/g
 | `--particion` | v2 MPI | `conteo`, `costo` | `conteo` (pasa a `costo` cuando exista) |
 | `--schedule` | v3 OpenMP | `static`, `dynamic` | `dynamic` |
 | `--chunk` | v3 OpenMP y v4 pthreads | entero > 0 | `64` |
+| `--medir-reserva` | v3 OpenMP y v4 pthreads | sin valor | no mide |
 | `--block` | v5 CUDA | hilos por bloque | `128` |
 | `--ordenar` / `--no-ordenar` | v5 CUDA | sin valor | ordena; `--no-ordenar` lo desactiva |
 
 - **Cómo se leen.** La línea de comandos guarda toda opción que no sea común como un par `clave=valor`: `--clave valor` o `--clave=valor`, con la clave sin guiones. Una opción sin valor, como `--no-ordenar`, se guarda con valor `"1"`. Caben como máximo 16; con más, el programa termina con un error.
 - Cada versión lee sus opciones solo con `param_extra(par, clave, por_defecto)`, que devuelve el texto del valor o `por_defecto` si la opción no se pasó (detalle en `docs/ARQUITECTURA.md`). Si una opción se repite, gana la última. El `por_defecto` que pasa cada versión es el de la tabla anterior.
+- **`--medir-reserva`** mide la fracción serial de la construcción (`arbol_reservar_nivel`, ver `arbol`). Con la opción, la versión acumula en su estado privado, con `medicion_reloj` antes y después, el tiempo de `arbol_reservar_nivel` y el de todo `construir_arbol`. Al cerrar imprime una línea en stderr: `reserva_nivel,<segundos>,construccion,<segundos>,fraccion,<reserva/construccion>`, con lo acumulado en todos los pasos (también el paso 0). No es una fase del contrato: el CSV de tiempos sigue con sus 5 fases y `medicion_sumar` sigue siendo solo para la comunicación interna. Sin la opción no se lee el reloj, así que las corridas normales no pagan nada.
 - **`-p`** es la única fuente del número de hilos o procesos. En MPI lo da el tamaño del comunicador (`mpirun -n`), no `-p`.
 
 **Salidas.**
@@ -165,7 +167,7 @@ La base se escribe **dos veces con los mismos nombres y la misma estructura**: e
    - **Orden de los nodos (BFS).** La raíz es el nodo 0 y cada nivel ocupa un bloque contiguo. Los hijos de un nodo son contiguos y van en orden de octante, que es el orden Morton. `primer_hijo` vale −1 en las hojas. `siguiente` es el hermano que sigue o, en el último hijo, el `siguiente` del padre; se calcula de arriba hacia abajo, sin recursión. **Invariante:** si `siguiente[n] != −1`, entonces `inicio[siguiente[n]] == inicio[n] + cuenta[n]`; si no, `inicio[n] + cuenta[n] == N`.
    - **Fases.** Primero `arbol_preparar` (precondición y memoria), las prefijas y `arbol_escribir_raiz`. Después, por cada nivel con frontera F:
      1. `arbol_contar_hijos(a, ps, j0, j1)`: hace 7 búsquedas binarias por nodo, cada una desde el corte anterior, y guarda los 9 cortes en `cortes` y la cuenta en `n_hijos`. Cuesta O(8·log cuenta) por nodo.
-     2. `arbol_reservar_nivel(a)`: suma prefija exclusiva de `n_hijos` en `desplazamiento`, **entera y secuencial**. Suma una vez por nodo, unas 1,5N operaciones por paso en todo el árbol. Es poco frente a las otras fases, pero es **la parte serial (Amdahl) de la construcción: v3 y v4 la miden aparte**. Si el nivel siguiente no cabe, hace crecer la memoria.
+     2. `arbol_reservar_nivel(a)`: suma prefija exclusiva de `n_hijos` en `desplazamiento`, **entera y secuencial**. Suma una vez por nodo, unas 1,5N operaciones por paso en todo el árbol. Es poco frente a las otras fases, pero es **la parte serial (Amdahl) de la construcción: v3 y v4 la miden aparte con `--medir-reserva`**. Si el nivel siguiente no cabe, hace crecer la memoria.
      3. `arbol_escribir_hijos(a, ps, j0, j1)`: cada nodo escribe su `primer_hijo` y los campos de sus hijos.
      4. `arbol_avanzar_nivel(a)`: el nivel siguiente pasa a ser la frontera. Si quedó vacío, se termina.
 
