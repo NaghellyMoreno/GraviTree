@@ -58,7 +58,8 @@ typedef struct {
   void (*aceleraciones)(const Arbol *a, Particulas *ps);
   void (*kick)(Particulas *ps, double dt_medio); /* v += a · dt_medio */
   void (*drift)(Particulas *ps, double dt);      /* x += v · dt */
-  /* solo MPI: junta las partículas en el proceso 0; NULL en las demás */
+  /* MPI: junta las partículas en el proceso 0; CUDA: las baja de la GPU;
+   * NULL en las demás */
   void (*reunir)(Particulas *ps);
   void (*cerrar)(void);
 } Motor;

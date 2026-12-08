@@ -21,7 +21,7 @@ Capas: dominio → aplicación → adaptadores → versiones → presentación.
 - `web/` y el informe solo leen los CSV de `resultados/`.
 - Toda función de trabajo pesado del dominio recibe un rango `[desde, hasta)`. Paralelizar = repartir rangos, nunca copiar el algoritmo.
 
-**Puerto `Motor`:** en C, struct de punteros a función en `c/include/gravitree/motor.h` (`nombre`, `iniciar`, `ordenar`, `construir_arbol`, `aceleraciones`, `kick(ps, dt_medio)`, `drift(ps, dt)`, `reunir`, `cerrar`); en Python, un `Protocol` en `python/gravitree/aplicacion/motor.py` con los mismos miembros. `ordenar` hace Morton + orden (en MPI, además redistribuye). `reunir` solo existe en MPI; en las demás versiones es `NULL`/`None`. Cada versión es un adaptador que implementa el `Motor`.
+**Puerto `Motor`:** en C, struct de punteros a función en `c/include/gravitree/motor.h` (`nombre`, `iniciar`, `ordenar`, `construir_arbol`, `aceleraciones`, `kick(ps, dt_medio)`, `drift(ps, dt)`, `reunir`, `cerrar`); en Python, un `Protocol` en `python/gravitree/aplicacion/motor.py` con los mismos miembros. `ordenar` hace Morton + orden (en MPI, además redistribuye). `reunir` existe en MPI (junta las partículas en el proceso 0) y en CUDA (las baja de la GPU); en las demás versiones es `NULL`/`None`. Cada versión es un adaptador que implementa el `Motor`.
 
 **Parámetros:** `iniciar(const Parametros *par)` no recibe `p` aparte: `par->p` es la única fuente, y en MPI se usa el tamaño del comunicador. Las opciones propias de cada versión (`--schedule`, `--chunk`…) las guarda `cli.c` en `par->extra` (máximo 16 pares clave=valor), y las versiones las leen **solo** con `param_extra(par, clave, por_defecto)`.
 
@@ -30,7 +30,8 @@ Capas: dominio → aplicación → adaptadores → versiones → presentación.
 **`simulacion` es dueña del leapfrog:** orquesta *kick–drift–kick* llamando al puerto y mide cada llamada como una fase separada. Ninguna versión implementa su propio bucle de pasos.
 
 **Medición:**
-- La comunicación interna de una versión (en MPI, los `Alltoallv`) se registra con `medicion_sumar(fase, segundos)` de `aplicacion/medicion`, y `simulacion` la resta de la fase que la contiene. Así `comunicacion` refleja toda la comunicación de MPI.
+- La comunicación interna de una versión (en MPI, los `Alltoallv`; en CUDA, la subida de las partículas a la GPU) se registra con `medicion_sumar(fase, segundos)` de `aplicacion/medicion`, y `simulacion` la resta de la fase que la contiene. Así `comunicacion` refleja toda la comunicación de MPI y todo el PCIe de CUDA.
+- En CUDA, cada función del `Motor` espera a la GPU antes de volver: los lanzamientos son asíncronos y `simulacion` mide con el reloj de la CPU. Espera con dos marcas `cudaEvent` alrededor de su trabajo, que además dan el tiempo de la fase en la GPU; con `--timing`, el `Motor` los escribe en stderr al cerrar, para compararlos con el CSV.
 - La energía (cálculo y `reunir`) y el `--dump-acc` no se cronometran. Las mediciones de escalado se corren **sin `--energy`**.
 
 **Funciones del dominio para paralelizar** (siguen siendo puras y por rango):

@@ -64,7 +64,7 @@ typedef struct {
     void (*aceleraciones)(const Arbol *a, Particulas *ps);
     void (*kick)(Particulas *ps, double dt_medio);            /* v += a · dt_medio */
     void (*drift)(Particulas *ps, double dt);                 /* x += v · dt */
-    void (*reunir)(Particulas *ps);                           /* solo MPI: junta las partículas en el proceso 0; NULL en las demás */
+    void (*reunir)(Particulas *ps);                           /* MPI: junta en el proceso 0; CUDA: baja de la GPU; NULL en las demás */
     void (*cerrar)(void);
 } Motor;
 ```
@@ -235,13 +235,13 @@ cerrar()
 
 **La energía no se cronometra.** Calcular la energía, y la llamada a `reunir` que necesita, no entra en ninguna fase. Igual con el `--dump-acc` del paso 0, que es solo para verificar. Las mediciones de escalado (`make bench`) se corren **sin `--energy`**.
 
-**Comunicación interna: `medicion_sumar`.** `aplicacion/medicion` ofrece `medicion_sumar(fase, segundos)`. Una versión la llama cuando se comunica dentro de una llamada al `Motor`; en MPI, por ejemplo, los `Alltoallv` de la redistribución en `ordenar` y del árbol esencial en `aceleraciones`:
+**Comunicación interna: `medicion_sumar`.** `aplicacion/medicion` ofrece `medicion_sumar(fase, segundos)`. Una versión la llama cuando se comunica dentro de una llamada al `Motor`; en MPI, por ejemplo, los `Alltoallv` de la redistribución en `ordenar` y del árbol esencial en `aceleraciones`, y en CUDA la subida de las partículas a la GPU en el primer `ordenar`:
 
 ```
 t0 = medicion_reloj(); Alltoallv(...); medicion_sumar(FASE_COMUNICACION, medicion_reloj() - t0)
 ```
 
-`simulacion` lee cuánto se sumó a `comunicacion` durante cada llamada y **lo resta** del tiempo de la fase que la contiene. Ejemplo: si `aceleraciones` tardó 2,0 s y 0,3 s fueron `Alltoallv`, se anotan 1,7 s en `recorrido` y 0,3 s en `comunicacion`. Así `comunicacion` refleja **toda** la comunicación de MPI (la interna y la de `reunir`) y ningún tiempo se cuenta dos veces. Las versiones sin comunicación nunca llaman a `medicion_sumar`, y su `comunicacion` queda en 0.
+`simulacion` lee cuánto se sumó a `comunicacion` durante cada llamada y **lo resta** del tiempo de la fase que la contiene. Ejemplo: si `aceleraciones` tardó 2,0 s y 0,3 s fueron `Alltoallv`, se anotan 1,7 s en `recorrido` y 0,3 s en `comunicacion`. Así `comunicacion` refleja **toda** la comunicación de MPI (la interna y la de `reunir`), y en CUDA todo el PCIe (la subida y la bajada final de `reunir`), y ningún tiempo se cuenta dos veces. Las versiones sin comunicación nunca llaman a `medicion_sumar`, y su `comunicacion` queda en 0.
 
 ## Cómo encaja cada versión
 
@@ -253,7 +253,7 @@ t0 = medicion_reloj(); Alltoallv(...); medicion_sumar(FASE_COMUNICACION, medicio
 | Secuencial (C) | `c/src/versiones/secuencial.c` | `c/src/dominio/` |
 | v3 OpenMP | `c/src/versiones/v3_openmp.c` | `c/src/dominio/` |
 | v4 pthreads | `c/src/versiones/v4_pthreads.c` | `c/src/dominio/` |
-| v5 CUDA | `cuda/` | Traducción de `c/src/dominio/` a kernels, con la misma división en archivos y fases |
+| v5 CUDA | `cuda/`: `motor_cuda.cuh` implementa el `Motor` y `gravitree.cu` llama a `main_gravitree` (`cli.c`), como las demás versiones en C | Traducción de `c/src/dominio/` a kernels, con la misma división en archivos y fases |
 
 `v3_openmp.c` y `v4_pthreads.c` son adaptadores de 250 a 400 líneas de código, sin contar comentarios ni líneas en blanco (hoy 280 y 371), que reparten los rangos del dominio sin copiar el algoritmo. v4 es más largo porque hace a mano lo que en v3 hacen las directivas (crear y unir los hilos, publicar cada tarea), y la barrera y la cola van aparte, en `barrera.c` y `cola.c`.
 
