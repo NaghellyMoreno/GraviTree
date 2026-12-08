@@ -61,6 +61,18 @@ En Plummer se descarta el 1 % exterior de la masa. El archivo golden es `tests/g
 - `--energy`: CSV `paso,cinetica,potencial,total`.
 - `--timing`: CSV `version,equipo,N,p,theta,paso,fase,segundos`, con las fases `orden` (Morton y ordenamiento), `construccion`, `recorrido`, `integracion` y `comunicacion` (vacía cuando no aplica).
 
+**Verificación: `tools/verifica.py`.** Decide si una versión es correcta a partir de sus salidas, sin importar en qué lenguaje esté:
+
+```bash
+python tools/verifica.py --input IC --acc ACC.bin --eps 0.01 --theta 0.5 [--energy ENERGIA.csv] [--float]
+```
+
+- Referencia: suma directa O(N²) en NumPy con el núcleo de `fuerzas` (salta `j == i` y no suma si `|d|² + ε² = 0`), por bloques de filas de a lo sumo 64 MiB. Con N = 2000 tarda 0,3 s; con N = 20 000, unos 20 s.
+- Error relativo por partícula `|a − a_ref| / |a_ref|`; reporta la mediana, el percentil 99 y el máximo.
+- Umbrales (`PLAN_DESARROLLO.md`, sección 8): con θ = 0, máximo < 10⁻¹⁰ (< 10⁻⁵ con `--float`, para CUDA); con θ > 0, mediana < 10⁻². Con `--energy`, `max_t |E_t − E_0| / |E_0| < 10⁻³` sobre la columna `total`.
+- Código de salida: 0 si todo pasa, 1 si algo falla y 2 si un archivo no sirve (por ejemplo, un `--dump-acc` que no mide N·3·8 bytes: el mensaje dice cuántos esperaba y cuántos encontró).
+- Pruebas: `tests/python/test_verifica.py` (V1 a V7).
+
 **Comportamiento.** Leapfrog *kick–drift–kick*. Las aceleraciones del paso 0 se calculan antes del primer *kick*. La caja raíz se ajusta a los datos en cada paso, no al cubo unitario.
 
 **Qué mide cada fase de `--timing`.** `simulacion` orquesta el paso y cronometra cada llamada al puerto `Motor` por separado (ver `docs/ARQUITECTURA.md`):
