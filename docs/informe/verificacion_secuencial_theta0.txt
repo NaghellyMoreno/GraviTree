@@ -1,0 +1,6 @@
+verifica: N = 2000, θ = 0.0, ε = 0.01
+comprobación                             valor     umbral  resultado
+error relativo: mediana              1.378e-15          —  (informativo)
+error relativo: p99                  4.789e-15          —  (informativo)
+error relativo: máximo               1.189e-14    < 1e-10  PASA
+energía: max |E_t − E_0|/|E_0|       3.450e-08    < 1e-03  PASA
