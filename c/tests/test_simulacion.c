@@ -212,6 +212,12 @@ static void test_s2(void) {
   revisar("el paso 0 está en reposo (cinética 0)",
           bien && mem.energia[0].cinetica == 0.0);
   revisar("máx |ΔE/E0| < 1e-3", bien && peor < 1e-3);
+  /* Sin esto, un motor que no calcula aceleraciones pasaría: nada se mueve y
+   * la energía queda constante. A t = 0,1 las partículas ya cayeron un poco. */
+  const FilaEnergia *ultima = &mem.energia[mem.n_energia - 1];
+  revisar("la simulación se mueve: cinética > 0 y potencial más bajo al final",
+          bien && ultima->cinetica > 0.0 &&
+              ultima->potencial < mem.energia[0].potencial);
   memoria_destruir(&mem);
   particulas_destruir(&ps);
 }
