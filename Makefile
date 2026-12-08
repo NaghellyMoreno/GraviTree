@@ -1,7 +1,5 @@
 # GraviTree · Makefile
-# Objetivos: make test | make secuencial | make claves | make contar | make bench | make web | make clean
-# Funciona igual en macOS, Ubuntu y WSL2.
-
+# Objetivos: make test | make secuencial | make openmp | make claves | make contar | make bench | make web | make clean
 SISTEMA := $(shell uname -s)
 
 # make ya define CC=cc; solo se cambia si nadie lo pasó desde afuera.
@@ -38,9 +36,10 @@ ENCABEZADOS := $(wildcard c/include/gravitree/*.h)
 SECUENCIAL := $(BUILD)/cc/gravitree_secuencial
 # v3 OpenMP: se compila con $(OMPCC) -fopenmp, con su propia copia del dominio.
 FUENTES_V3 := c/src/versiones/v3_openmp.c
-OMPFLAGS := -fopenmp -Ic/src/versiones
+OMPFLAGS := -fopenmp
+OPENMP := $(BUILD)/omp/gravitree_openmp
 
-.PHONY: test test-c compilar-c compilar-v3 test-v3 test-python secuencial claves contar bench web clean
+.PHONY: test test-c compilar-c test-v3 test-python secuencial openmp claves contar bench web clean
 test: test-c test-v3 test-python
 
 # Regla: no se mezclan .o de compiladores distintos. Cada compilador tiene
@@ -82,21 +81,22 @@ $(SECUENCIAL): $(FUENTES_C) $(VERSIONES_C) c/src/versiones/main_secuencial.c $(E
 	@mkdir -p $(BUILD)/cc
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(MEDIR) $(filter %.c,$^) -o $@ $(LDLIBS)
 
-# v3 OpenMP: el dominio y v3 se compilan otra vez con $(OMPCC) -fopenmp, en
-# $(BUILD)/omp lo medido (con $(MEDIR)) y en $(BUILD)/omp-test las pruebas.
-compilar-v3:
-	@mkdir -p $(BUILD)/omp
-	@set -e; for f in $(FUENTES_C) $(FUENTES_V3); do \
-		echo "OMPCC $$f"; \
-		$(OMPCC) $(CPPFLAGS) $(CFLAGS) $(OMPFLAGS) $(MEDIR) -c $$f -o $(BUILD)/omp/$$(basename $$f .c).o; \
-	done
+# Ejecutable de v3 OpenMP: como el secuencial, pero todo (dominio incluido)
+# se compila con $(OMPCC) -fopenmp y queda en su propia carpeta, $(BUILD)/omp.
+openmp: $(OPENMP)
 
-test-v3: compilar-v3
+$(OPENMP): $(FUENTES_C) $(FUENTES_V3) c/src/versiones/main_openmp.c $(ENCABEZADOS)
+	@mkdir -p $(BUILD)/omp
+	$(OMPCC) $(CPPFLAGS) $(CFLAGS) $(OMPFLAGS) $(MEDIR) $(filter %.c,$^) -o $@ $(LDLIBS)
+
+# Pruebas de v3 contra el Motor secuencial (por eso enlazan $(VERSIONES_C)),
+# en $(BUILD)/omp-test. Compilar antes el ejecutable revisa también lo medido.
+test-v3: $(OPENMP)
 	@mkdir -p $(BUILD)/omp-test
 	@set -e; for t in $(PRUEBAS_V3); do \
 		bin=$(BUILD)/omp-test/$$(basename $$t .c); \
 		echo "OMPCC $$t"; \
-		$(OMPCC) $(CPPFLAGS) $(CFLAGS) $(OMPFLAGS) $$t $(APOYO_C) $(FUENTES_C) $(FUENTES_V3) -o $$bin $(LDLIBS); \
+		$(OMPCC) $(CPPFLAGS) $(CFLAGS) $(OMPFLAGS) $$t $(APOYO_C) $(FUENTES_C) $(VERSIONES_C) $(FUENTES_V3) -o $$bin $(LDLIBS); \
 		./$$bin; \
 	done
 

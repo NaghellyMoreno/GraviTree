@@ -12,4 +12,7 @@
 /* c/src/versiones/secuencial.c */
 extern const Motor motor_secuencial;
 
+/* c/src/versiones/v3_openmp.c (se compila con $(OMPCC) -fopenmp) */
+extern const Motor motor_openmp;
+
 #endif /* GRAVITREE_VERSIONES_H */
