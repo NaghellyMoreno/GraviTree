@@ -52,6 +52,8 @@ env MPICC=$(which mpicc) pip install --no-cache-dir mpi4py
 make test
 ```
 
+`make py` escribe en `build/py/` los ejecutables de las versiones de Python. El de v2 MPI, `build/py/gravitree_mpi`, lanza `mpirun` con las opciones de `MPIRUN_OPCIONES`, que por defecto es `--oversubscribe` (Open MPI, para poder lanzar más procesos que núcleos). Con MPICH, que no tiene esa opción, se deja vacía: `make py MPIRUN_OPCIONES=` (o `MPIRUN_OPCIONES= make test` para las pruebas de v2).
+
 ## Autoras
 
 Karen Moreno y Camila Giraldo · Programación Concurrente y Distribuida · Universidad de Caldas · 2026-2

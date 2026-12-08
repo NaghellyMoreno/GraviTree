@@ -35,14 +35,17 @@ from gravitree.versiones.v2_mpi.particulas_locales import (
     buffers_crear,
     crecer,
     primer_reparto,
+    vistas_asignar,
 )
 
 PARTICIONES = ("conteo",)  # costo llega en el paso 16 (decisión k)
 
 
+REUNIR_COLUMNAS = 10  # float64 por partícula en reunir: pos (3), v (3), acc (3) y m (1)
+
+
 class MotorMPI:
     nombre = "mpi"
-    reunir = None  # paso 12
 
     def __init__(self):
         self.theta = 0.5
@@ -56,7 +59,10 @@ class MotorMPI:
     def _liberar(self):
         """Buffers sin reservar y sin repartir; sirve dos veces seguidas."""
         self.repartido = False
+        self.reunido = False  # el 0 tiene las N en ps, hasta la próxima llamada
+        self.n0 = 0  # n del tramo propio, para volver a [:n0] después de reunir
         self.n_total = 0
+        self.reunir_filas = np.empty((0, REUNIR_COLUMNAS))
         self.buf = buffers_crear(0)  # las partículas locales; ps son vistas [:n]
         self.tmp = buffers_crear(0)  # destino de permutar en _ordenar_local
         self.intercambio = Intercambio()  # buffers del Alltoallv de ordenar
@@ -130,9 +136,60 @@ class MotorMPI:
         permutar(ps.perm, orden, 0, n, self.tmp.perm[:n])
         ps.perm[:] = self.tmp.perm[:n]
 
+    def _volver(self, ps):
+        """Después de reunir, toda llamada del Motor salvo reunir y cerrar empieza
+        volviendo a la vista [:n0] de su tramo. Es O(1): solo cambian las vistas, y en el
+        0 las n0 primeras filas siguen siendo las suyas."""
+        if self.reunido:
+            if self.rank == 0:
+                vistas_asignar(ps, self.buf, self.n0)
+            self.reunido = False
+
+    def reunir(self, ps):
+        """Junta las N en el 0, en orden Morton global (su tramo va primero y los tramos
+        son contiguos). Idempotente: si ya está reunido no hace nada. Los demás procesos
+        no cambian. Gather de n y Gatherv de float64 (n, 10), perm y claves; el 0 recibe
+        en el lugar (IN_PLACE) sobre sus propios datos."""
+        if self.reunido:
+            return
+        comm, n = self.comm, ps.n
+        es_0 = self.rank == 0
+        cuentas = np.empty(self.size, dtype=np.int64)
+        self._mpi(comm.Gather, np.array([n], dtype=np.int64), cuentas if es_0 else None, root=0)
+        total = self.n_total if es_0 else n
+        self.reunir_filas = crecer(self.reunir_filas, total, False)
+        filas = self.reunir_filas[:total]
+        filas[:n, 0:3] = ps.pos
+        filas[:n, 3:6] = ps.v
+        filas[:n, 6:9] = ps.acc
+        filas[:n, 9] = ps.m
+        if es_0:
+            buffers_asegurar(self.buf, total)  # conserva las n0 filas propias
+            d = desplazamientos(cuentas)
+            c10 = cuentas * REUNIR_COLUMNAS
+            buf = self.buf
+            recibir = [
+                [filas, (c10, desplazamientos(c10)), MPI.DOUBLE],
+                [buf.perm[:total], (cuentas, d), MPI.INT64_T],
+                [buf.claves[:total], (cuentas, d), MPI.UINT64_T],
+            ]
+            for destino in recibir:
+                self._mpi(comm.Gatherv, MPI.IN_PLACE, destino, root=0)
+            vistas_asignar(ps, buf, total)
+            ps.pos[:] = filas[:, 0:3]
+            ps.v[:] = filas[:, 3:6]
+            ps.acc[:] = filas[:, 6:9]
+            ps.m[:] = filas[:, 9]
+            self.n0 = n
+        else:
+            for origen in (filas[:n], ps.perm, ps.claves):
+                self._mpi(comm.Gatherv, origen, None, root=0)
+        self.reunido = True
+
     def ordenar(self, ps):
         """Caja global, orden local, partición e intercambio, y el orden de lo recibido.
         Con p = 1 no hay partición ni intercambio (decisión o)."""
+        self._volver(ps)
         if not self.repartido:
             self.n_total = ps.n
             try:
@@ -151,6 +208,7 @@ class MotorMPI:
         """El árbol local (el que se devuelve a simulacion), la LET para cada proceso y el
         árbol combinado de las locales y la LET recibida (decisión d), que se guarda en el
         motor. Con p = 1 no hay LET: el combinado es el local (decisión p)."""
+        self._volver(ps)
         n = ps.n
         arbol = arbol_construir(arbol, ps.pos, ps.m, ps.claves, ps.caja)
         if self.size == 1:
@@ -188,6 +246,7 @@ class MotorMPI:
 
     def aceleraciones(self, arbol, ps):
         """acc_indices sobre las locales en el árbol combinado; arbol (el local) no se usa."""
+        self._volver(ps)
         arbol_c, pos_c, m_c, locales = self.combinado
         est = self.esencial
         est.acc = crecer(est.acc, len(m_c), False)
@@ -196,9 +255,11 @@ class MotorMPI:
         ps.acc[:] = acc_c[locales]
 
     def kick(self, ps, dt_medio):
+        self._volver(ps)
         kick(ps.v, ps.acc, dt_medio, 0, ps.n)
 
     def drift(self, ps, dt):
+        self._volver(ps)
         drift(ps.pos, ps.v, dt, 0, ps.n)
 
     def cerrar(self):

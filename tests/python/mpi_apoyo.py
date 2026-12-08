@@ -29,22 +29,25 @@ def requerir_mpi():
         pytest.skip("v2: no está instalado mpi4py")
 
 
-def entorno():
-    """El entorno con python/ en PYTHONPATH (y tests/python, para los scripts auxiliares)."""
+def entorno(extra=None):
+    """El entorno con python/ en PYTHONPATH (y tests/python, para los scripts auxiliares),
+    más las variables de extra."""
     env = dict(os.environ)
+    env.update(extra or {})
     env["PYTHONPATH"] = os.pathsep.join([str(RAIZ / "python"), str(RAIZ / "tests" / "python")])
     return env
 
 
-def lanzar(k, args, timeout=120):
+def lanzar(k, args, timeout=120, extra=None):
     """mpirun -n k python -m mpi4py ARGS desde la raíz; devuelve el CompletedProcess.
 
-    args sigue a `-m mpi4py`: ["-m", "gravitree.versiones.v2_mpi", …] o un script.
+    args sigue a `-m mpi4py`: ["-m", "gravitree.versiones.v2_mpi", …] o un script. extra
+    agrega variables de entorno (por ejemplo NUMBA_CACHE_DIR).
     """
     requerir_mpi()
     orden = ["mpirun", *MPIRUN_OPCIONES, "-n", str(k), sys.executable, "-m", "mpi4py", *args]
     return subprocess.run(
-        orden, cwd=RAIZ, env=entorno(), capture_output=True, text=True, timeout=timeout
+        orden, cwd=RAIZ, env=entorno(extra), capture_output=True, text=True, timeout=timeout
     )
 
 
