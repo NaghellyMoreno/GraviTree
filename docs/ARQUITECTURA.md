@@ -32,7 +32,7 @@ gravitree/
 │   ├── dominio/                     caja.py  morton.py  orden.py  scan.py  prefijas.py  arbol.py  fuerzas.py  esencial.py  energia.py  integrador.py
 │   ├── aplicacion/                  particulas.py  parametros.py (Parametros, param_extra)  motor.py (puerto)  medicion.py  simulacion.py (puerto Salidas y simulacion_ejecutar)
 │   ├── adaptadores/                 io_texto.py  tiempos_csv.py  cli.py (cli_leer, SalidasArchivo y main_gravitree)
-│   └── versiones/                   secuencial.py (MotorSecuencial y punto de entrada)  v1_multiprocessing/  v2_mpi/
+│   └── versiones/                   secuencial.py (MotorSecuencial y punto de entrada)  v1_multiprocessing/ (motor.py, trabajador.py, bloques.py y __main__.py)  v2_mpi/
 ├── c/
 │   ├── include/gravitree/           dominio.h (también prefijas, scan, esencial, energia e integrador)  arbol.h  motor.h (puerto)  simulacion.h (puerto Salidas y simulacion_ejecutar)  medicion.h  versiones.h (los Motor de cada versión)  io.h  cli.h (cli_leer y main_gravitree)
 │   ├── src/dominio/                 caja.c  morton.c  orden.c  scan.c  prefijas.c  arbol.c  fuerzas.c  esencial.c  energia.c  integrador.c
@@ -42,8 +42,8 @@ gravitree/
 │   ├── herramientas/                imprimir_claves.c (make claves)  contar_arbol.c (make contar): imprimen datos de C para las pruebas de Python; no son pruebas
 │   └── tests/                       test_dominio.c  test_parametros.c  test_prefijas.c  test_arbol.c  test_fuerzas.c  test_esencial.c  test_integrador.c  test_energia.c  test_io.c  test_medicion.c  test_versiones.c  test_simulacion.c  test_cli.c  test_v3_openmp.c (make test-v3)  test_v4_pthreads.c (make test-v4 y make tsan-v4)  apoyo/ (generadores y estadística, comunes a las pruebas)
 ├── cuda/                            v5: gravitree.cu + GraviTree_CUDA.ipynb (Colab)
-├── tools/                           genera.py  verifica.py  graficas.py
-├── tests/                           golden/  python/ (pytest por capa; apoyo.py: generadores y estadística, como c/tests/apoyo/; test_contra_c.py: los dos ejecutables secuenciales frente a frente; test_contra_versiones.py: secuencial, v3 y v4 de C pasan verifica.py sobre el golden)
+├── tools/                           genera.py  verifica.py  graficas.py  matriz_verificacion.sh  medir_v1.py (mediciones de v1 por estrategia)
+├── tests/                           golden/  python/ (pytest por capa; apoyo.py: generadores y estadística, como c/tests/apoyo/; test_contra_c.py: los dos ejecutables secuenciales frente a frente; test_contra_versiones.py: secuencial, v3 y v4 de C pasan verifica.py sobre el golden; test_v1_multiprocessing.py: v1 contra la secuencial de Python)
 ├── web/                             index.html  resultados.html
 ├── resultados/                      un CSV por versión y equipo
 └── data/                            condiciones iniciales grandes (fuera de git)
@@ -207,7 +207,7 @@ class Salidas(Protocol):
     escribir_tiempo: Callable[[int, str, float], int] | None        # (paso, fase, segundos)
 ```
 
-Lo implementa `SalidasArchivo` (`adaptadores/cli.py`), y `main_gravitree(motor, argv)` es el mismo programa que en C, con los códigos 0/1/2. El punto de entrada de una línea está en `versiones/secuencial.py`: `python -m gravitree.versiones.secuencial`.
+Lo implementa `SalidasArchivo` (`adaptadores/cli.py`), y `main_gravitree(motor, argv)` es el mismo programa que en C, con los códigos 0/1/2. El punto de entrada de una línea está en `versiones/secuencial.py`: `python -m gravitree.versiones.secuencial`; el de v1, en `versiones/v1_multiprocessing/__main__.py`: `python -m gravitree.versiones.v1_multiprocessing`. `make py` escribe en `build/py/` un envoltorio de una línea para cada una (`gravitree_secuencial` y `gravitree_multiprocessing`), para las herramientas que piden un ejecutable, como `tools/matriz_verificacion.sh`.
 
 ## El paso de tiempo: `simulacion` orquesta el leapfrog
 
@@ -248,7 +248,7 @@ t0 = medicion_reloj(); Alltoallv(...); medicion_sumar(FASE_COMUNICACION, medicio
 | Versión | Dónde vive | Usa el dominio de |
 | --- | --- | --- |
 | Secuencial (Python) | `python/gravitree/versiones/secuencial.py` | `python/gravitree/dominio/` |
-| v1 multiprocessing | `python/gravitree/versiones/v1_multiprocessing/` | `python/gravitree/dominio/` |
+| v1 multiprocessing | `python/gravitree/versiones/v1_multiprocessing/`: `motor.py` (`MotorMultiprocessing`: `Pool` y estrategias), `trabajador.py` (tareas de los hijos), `bloques.py` (bloques de `SharedMemory`) y `__main__.py` | `python/gravitree/dominio/` (ordena y construye con un `MotorSecuencial` interno) |
 | v2 MPI | `python/gravitree/versiones/v2_mpi/` | `python/gravitree/dominio/` (además reparte partículas entre procesos) |
 | Secuencial (C) | `c/src/versiones/secuencial.c` | `c/src/dominio/` |
 | v3 OpenMP | `c/src/versiones/v3_openmp.c` | `c/src/dominio/` |
@@ -261,8 +261,8 @@ t0 = medicion_reloj(); Alltoallv(...); medicion_sumar(FASE_COMUNICACION, medicio
 
 | Necesidad | Funciones del dominio | Quién las usa |
 | --- | --- | --- |
-| Ordenar por clave | `ordenar_por_clave` (`qsort`) | Solo la secuencial |
-| Ordenar por clave en paralelo | `radix_histograma`, `radix_dispersar` | OpenMP, pthreads (multiprocessing si lo necesita) |
+| Ordenar por clave | `ordenar_por_clave` (`qsort`) | La secuencial y el proceso principal de v1 |
+| Ordenar por clave en paralelo | `radix_histograma`, `radix_dispersar` | OpenMP, pthreads |
 | Sumas prefijas en paralelo | `scan_bloque`, `scan_desplazar` | `prefijas` y `arbol` en todas; en paralelo, OpenMP y pthreads |
 | Árbol esencial de MPI | `distancia_a_caja`, `celdas_para_caja` | MPI |
 
