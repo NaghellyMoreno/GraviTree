@@ -104,7 +104,7 @@ static void test_f1(void) {
              "F1: ε = %g, m0·a0 = −m1·a1 (iguales y opuestas)", eps);
     revisar(texto, escala > 0.0 && momento <= 1e-15 * escala);
     arbol_destruir(a);
-    particulas_liberar(&ps);
+    particulas_destruir(&ps);
   }
 }
 
@@ -142,7 +142,7 @@ static void test_f2_f3(void) {
     free(inter);
     free(ref);
     arbol_destruir(a);
-    particulas_liberar(ps);
+    particulas_destruir(ps);
   }
 
   /* Dos partículas idénticas (d = 0) no se aportan nada, con y sin ε. */
@@ -167,7 +167,7 @@ static void test_f2_f3(void) {
              epsilones[e]);
     revisar(texto, cero);
     arbol_destruir(a);
-    particulas_liberar(&ps);
+    particulas_destruir(&ps);
   }
 }
 
@@ -202,7 +202,7 @@ static void test_f4(void) {
       revisar(texto, aceptadas == 0);
     }
     arbol_destruir(a);
-    particulas_liberar(ps);
+    particulas_destruir(ps);
   }
 
   /*
@@ -210,7 +210,8 @@ static void test_f4(void) {
    * el origen y otra de masa 1 en (0,99, 0,99, 0,99). Con θ = 0,9 el
    * criterio solo aceptaría la raíz; la regla de la celda propia lo impide.
    */
-  Particulas ps = particulas_crear(2);
+  Particulas ps;
+  particulas_reservar(&ps, 2);
   const double pos[2] = {0.0, 0.99}, masa[2] = {0.001, 1.0};
   for (int i = 0; i < 2; i++) {
     ps.x[i] = ps.y[i] = ps.z[i] = pos[i];
@@ -229,7 +230,7 @@ static void test_f4(void) {
   revisar("F4: celda_aceptable es falsa en la celda que contiene a i",
           celda_aceptable(a, &ps, 0, 0, theta) == 0);
   arbol_destruir(a);
-  particulas_liberar(&ps);
+  particulas_destruir(&ps);
 }
 
 /* ---- F5: error contra θ ---- */
@@ -275,7 +276,7 @@ static void test_f5(void) {
     free(err);
     free(ref);
     arbol_destruir(a);
-    particulas_liberar(ps);
+    particulas_destruir(ps);
   }
 }
 
@@ -305,7 +306,7 @@ static void test_theta_09(void) {
   free(err);
   free(ref);
   arbol_destruir(a);
-  particulas_liberar(ps);
+  particulas_destruir(ps);
 }
 
 /* ---- F6: conservación del momento en la suma directa ---- */
@@ -329,7 +330,7 @@ static void test_f6(void) {
     snprintf(texto, sizeof texto, "F6: %s, |Σ m·a| / Σ m·|a| = %.1e <= 1e-12",
              c.nombre, momento / escala);
     revisar(texto, escala > 0.0 && momento <= 1e-12 * escala);
-    particulas_liberar(ps);
+    particulas_destruir(ps);
   }
 }
 
@@ -365,7 +366,7 @@ static void test_f7(void) {
   free(inter);
   free(inter_ref);
   arbol_destruir(a);
-  particulas_liberar(ps);
+  particulas_destruir(ps);
 }
 
 int main(void) {

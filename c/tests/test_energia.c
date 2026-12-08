@@ -82,7 +82,7 @@ static void test_p1(void) {
            "P1: potencial_directa (ε = 0,01) = −0,25/√(1+1e-4) (error %.1e)",
            e);
   revisar(texto, e <= 1e-15);
-  particulas_liberar(&ps);
+  particulas_destruir(&ps);
 
   /* Dos partículas en el mismo punto: con ε = 0 no se suma (r = 0);
    * con ε > 0 el término es −m²/ε, finito. */
@@ -95,7 +95,7 @@ static void test_p1(void) {
   e = relativo(potencial_directa(&ps, 0, 2, 0.01), -0.25 / 0.01);
   revisar("P1: mismo punto, ε = 0,01: potencial = −m²/ε", e <= 1e-15);
   arbol_destruir(a);
-  particulas_liberar(&ps);
+  particulas_destruir(&ps);
 }
 
 /* ---- P2 y P3: potencial_bh contra potencial_directa ---- */
@@ -120,7 +120,7 @@ static void test_p2_p3(void) {
              c.nombre, e5);
     revisar(texto, e5 < 1e-2);
     arbol_destruir(a);
-    particulas_liberar(ps);
+    particulas_destruir(ps);
   }
 }
 
@@ -159,7 +159,7 @@ static void test_p4(void) {
            peor);
   revisar(texto, t > 0.0 && peor <= 1e-14);
   arbol_destruir(a);
-  particulas_liberar(ps);
+  particulas_destruir(ps);
 }
 
 /* ---- P5: coherencia entre fuerza y potencial ---- */
@@ -200,7 +200,7 @@ static void test_p5(void) {
            "(error %.1e)",
            peor);
   revisar(texto, peor <= 1e-6);
-  particulas_liberar(&ps);
+  particulas_destruir(&ps);
 }
 
 int main(void) {

@@ -78,7 +78,7 @@ static void test_k1(void) {
   drift(&ps, 1.0, 3, 3);
   revisar("K1: rango vacío no cambia nada",
           memcmp(copia, ps.x, sizeof copia) == 0);
-  particulas_liberar(&ps);
+  particulas_destruir(&ps);
 }
 
 /* ---- K2 y K3: dos cuerpos en órbita circular ---- */
@@ -158,7 +158,7 @@ static double orbita(double dt_nominal, double *max_de, double *max_dist) {
   }
   *max_de = peor_de;
   *max_dist = lejos;
-  particulas_liberar(&ps);
+  particulas_destruir(&ps);
   return error;
 }
 
@@ -216,7 +216,7 @@ static void test_k3(void) {
            "1e-12)",
            peor);
   revisar(texto, peor <= 1e-12);
-  particulas_liberar(&ps);
+  particulas_destruir(&ps);
 }
 
 /* ---- K4: órbita excéntrica ---- */
@@ -279,7 +279,7 @@ static double orbitas_excentricas(double dt_nominal, double de[K4_ORBITAS],
     for (int k = 0; k < 2; k++)
       err[o] = fmax(err[o], distancia(&ps, k, x0[k], y0[k], z0[k]));
   }
-  particulas_liberar(&ps);
+  particulas_destruir(&ps);
   return e0;
 }
 
@@ -289,7 +289,7 @@ static void test_k4(void) {
   char texto[140];
   snprintf(texto, sizeof texto, "K4: E₀ = %.17g = −0,1875", e0);
   revisar(texto, fabs(e0 + 0.1875) <= 1e-15);
-  particulas_liberar(&ps);
+  particulas_destruir(&ps);
 
   double de2[K4_ORBITAS], sep2[K4_ORBITAS], err2[K4_ORBITAS];
   double de1[K4_ORBITAS], sep1[K4_ORBITAS], err1[K4_ORBITAS];

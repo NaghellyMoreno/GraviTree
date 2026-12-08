@@ -238,7 +238,7 @@ static void test_e1(void) {
           uno.min_x == ps.x[2] && uno.max_x == ps.x[2] &&
               uno.min_y == ps.y[2] && uno.max_y == ps.y[2] &&
               uno.min_z == ps.z[2] && uno.max_z == ps.z[2]);
-  particulas_liberar(&ps);
+  particulas_destruir(&ps);
 }
 
 /* ---- E2 y cobertura: 4 procesos simulados ---- */
@@ -296,7 +296,7 @@ static void test_e2(void) {
 
     free(ref);
     free(err);
-    particulas_liberar(&ps);
+    particulas_destruir(&ps);
   }
 }
 
@@ -332,7 +332,7 @@ static void test_cobertura(void) {
   }
   for (int k = 0; k < P; k++)
     arbol_destruir(arb[k]);
-  particulas_liberar(&ps);
+  particulas_destruir(&ps);
 }
 
 /* ---- E3: tamaño de la LET ---- */
@@ -374,7 +374,7 @@ static void test_e3(void) {
   revisar("E3: LET calculada y cubriendo cada tramo remoto", cubre);
   for (int k = 0; k < P; k++)
     arbol_destruir(arb[k]);
-  particulas_liberar(&ps);
+  particulas_destruir(&ps);
 }
 
 /* ---- E4: una caja que contiene el cm de la raíz ---- */
@@ -398,7 +398,7 @@ static void test_e4(void) {
   }
   revisar("E4: con d = 0 la raíz no se acepta, ni con θ = 10", ok);
   arbol_destruir(a);
-  particulas_liberar(&ps);
+  particulas_destruir(&ps);
 }
 
 /* ---- E5: dos pasadas ---- */
@@ -418,7 +418,7 @@ static void test_e5(void) {
           nc >= 2 && nh >= 2);
   if (nc < 2 || nh < 2) {
     arbol_destruir(a);
-    particulas_liberar(&ps);
+    particulas_destruir(&ps);
     return;
   }
 
@@ -459,7 +459,7 @@ static void test_e5(void) {
   free(celdas);
   free(hojas);
   arbol_destruir(a);
-  particulas_liberar(&ps);
+  particulas_destruir(&ps);
 }
 
 int main(void) {

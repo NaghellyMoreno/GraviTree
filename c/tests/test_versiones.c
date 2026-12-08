@@ -157,7 +157,7 @@ static void test_m1(void) {
         caso == 0 ? generar_uniforme(N, 42) : generar_plummer(N, 42, 0.05, 0.5);
     const char *nombre = caso == 0 ? "uniforme" : "plummer";
     Particulas ps = desordenar(&g, 7);
-    particulas_liberar(&g);
+    particulas_destruir(&g);
     double *original = copiar_campos(&ps);
 
     mo->iniciar(&par);
@@ -191,7 +191,7 @@ static void test_m2(void) {
   Parametros par = parametros(0.5);
   Particulas g = generar_uniforme(N, 42);
   Particulas ps = desordenar(&g, 11);
-  particulas_liberar(&g);
+  particulas_destruir(&g);
   double *original = copiar_campos(&ps);
   const double *m_orig = original + (size_t)9 * ps.n;
   const double *vx_orig = original + (size_t)3 * ps.n;
@@ -244,7 +244,7 @@ static void test_m3(void) {
   printf("M3: θ = 0 igual a acc_directa bit a bit\n");
   Particulas g = generar_uniforme(N, 42);
   Particulas ps = desordenar(&g, 13);
-  particulas_liberar(&g);
+  particulas_destruir(&g);
   cadena(&ps, 0.0);
   double *bh = copiar_acc(&ps);
   acc_directa(&ps, 0, ps.n, EPS);
@@ -310,7 +310,7 @@ static void test_m5(void) {
     for (int t = 0; t < 2; t++) {
       Particulas g = generar_uniforme(t == 0 ? 500 : N, 42);
       Particulas ps = desordenar(&g, 17);
-      particulas_liberar(&g);
+      particulas_destruir(&g);
       mo->ordenar(&ps);
       mo->ordenar(&ps);
       bien &= claves_no_decrecientes(&ps) && es_permutacion(ps.perm, ps.n);

@@ -71,7 +71,7 @@ static void test_a1(void) {
           a->n_nodos >= 1 && a->masa[0] == 1.0 && a->cm_x[0] == 0.3 &&
               a->cm_y[0] == -0.2 && a->cm_z[0] == 7.0);
   arbol_destruir(a);
-  particulas_liberar(&ps);
+  particulas_destruir(&ps);
 }
 
 static void test_a2(void) {
@@ -86,7 +86,7 @@ static void test_a2(void) {
   revisar("A2: los hijos tienen la partícula de su octante",
           a->n_nodos == 3 && a->cm_x[1] == 0.1 && a->cm_x[2] == 0.9);
   arbol_destruir(a);
-  particulas_liberar(&ps);
+  particulas_destruir(&ps);
 }
 
 static void test_a3(void) {
@@ -107,7 +107,7 @@ static void test_a3(void) {
   }
   revisar("A3: una por octante, 9 nodos y 8 hijos en orden de octante", ok);
   arbol_destruir(a);
-  particulas_liberar(&ps);
+  particulas_destruir(&ps);
 }
 
 static void test_a4(void) {
@@ -128,7 +128,7 @@ static void test_a4(void) {
           ok && a->cm_x[h] == 0.5 && a->cm_y[h] == 0.25 &&
               a->cm_z[h] == 0.125 && a->masa[h] == 2.0);
   arbol_destruir(a);
-  particulas_liberar(&ps);
+  particulas_destruir(&ps);
 }
 
 static void test_a5(void) {
@@ -153,7 +153,7 @@ static void test_a5(void) {
   revisar("A5: al final quedan separadas (hojas de cuenta 1)",
           a->n_nodos > 0 && hojas_de_1);
   arbol_destruir(a);
-  particulas_liberar(&ps);
+  particulas_destruir(&ps);
 }
 
 /* ---- invariantes I1–I8 ---- */
@@ -318,19 +318,19 @@ static void test_invariantes(void) {
   Arbol *a = construir(&u1);
   invariantes(a, &u1, "uniforme 2000");
   arbol_destruir(a);
-  particulas_liberar(&u1);
+  particulas_destruir(&u1);
 
   Particulas u2 = generar_uniforme(20000, 42);
   a = construir(&u2);
   invariantes(a, &u2, "uniforme 20000");
   arbol_destruir(a);
-  particulas_liberar(&u2);
+  particulas_destruir(&u2);
 
   Particulas pl = generar_plummer(20000, 42, 0.05, 0.5);
   a = construir(&pl);
   invariantes(a, &pl, "plummer 20000");
   arbol_destruir(a);
-  particulas_liberar(&pl);
+  particulas_destruir(&pl);
 
   /* los casos pequeños también deben cumplirlas */
   const double p[4][3] = {
@@ -339,7 +339,7 @@ static void test_invariantes(void) {
   a = construir(&pq);
   invariantes(a, &pq, "pequeño con repetidas");
   arbol_destruir(a);
-  particulas_liberar(&pq);
+  particulas_destruir(&pq);
 }
 
 /* ---- I9: reuso de la memoria ---- */
@@ -376,8 +376,8 @@ static void test_i9(void) {
   arbol_destruir(reusado);
   arbol_destruir(nuevo);
   arbol_destruir(otro);
-  particulas_liberar(&grande);
-  particulas_liberar(&chico);
+  particulas_destruir(&grande);
+  particulas_destruir(&chico);
 }
 
 /* ---- R1 y R2: partículas repetidas ---- */
@@ -424,7 +424,7 @@ static void test_repetidas(void) {
           arboles_iguales(a, chico));
   arbol_destruir(chico);
   arbol_destruir(a);
-  particulas_liberar(&r1);
+  particulas_destruir(&r1);
 
   /* R2: 1000 únicas y 200 grupos de 5. */
   Particulas r2 = generar_repetidas(1000, 200, 5, 43);
@@ -436,7 +436,7 @@ static void test_repetidas(void) {
   revisar("R2: exactamente 200 hojas con cuenta 5",
           hojas_repetidas(a, &r2, 5) == 200);
   arbol_destruir(a);
-  particulas_liberar(&r2);
+  particulas_destruir(&r2);
 }
 
 int main(void) {

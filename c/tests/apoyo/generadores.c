@@ -17,37 +17,11 @@ double uniforme01(uint64_t *estado) {
   return (double)(splitmix64(estado) >> 11) * 0x1.0p-53;
 }
 
-Particulas particulas_crear(int n) {
-  Particulas ps = {0};
-  ps.n = n;
-  ps.x = malloc(n * sizeof(double));
-  ps.y = malloc(n * sizeof(double));
-  ps.z = malloc(n * sizeof(double));
-  ps.vx = calloc(n, sizeof(double));
-  ps.vy = calloc(n, sizeof(double));
-  ps.vz = calloc(n, sizeof(double));
-  ps.ax = calloc(n, sizeof(double));
-  ps.ay = calloc(n, sizeof(double));
-  ps.az = calloc(n, sizeof(double));
-  ps.m = malloc(n * sizeof(double));
-  ps.claves = malloc(n * sizeof(uint64_t));
-  ps.perm = malloc(n * sizeof(int));
+/* Todos los arreglos en cero, con el constructor del dominio. */
+static Particulas reservadas(int n) {
+  Particulas ps;
+  particulas_reservar(&ps, n);
   return ps;
-}
-
-void particulas_liberar(Particulas *ps) {
-  free(ps->x);
-  free(ps->y);
-  free(ps->z);
-  free(ps->vx);
-  free(ps->vy);
-  free(ps->vz);
-  free(ps->ax);
-  free(ps->ay);
-  free(ps->az);
-  free(ps->m);
-  free(ps->claves);
-  free(ps->perm);
 }
 
 /* Reemplaza *arreglo por su versión permutada. */
@@ -75,7 +49,7 @@ void ordenar_particulas(Particulas *ps) {
 }
 
 Particulas generar_uniforme(int n, uint64_t semilla) {
-  Particulas ps = particulas_crear(n);
+  Particulas ps = reservadas(n);
   for (int i = 0; i < n; i++) {
     ps.x[i] = uniforme01(&semilla);
     ps.y[i] = uniforme01(&semilla);
@@ -89,7 +63,7 @@ Particulas generar_uniforme(int n, uint64_t semilla) {
 /* Por inversión de la masa acumulada; se descarta u > 0,99. */
 Particulas generar_plummer(int n, uint64_t semilla, double a, double c) {
   const double PI = 3.14159265358979323846;
-  Particulas ps = particulas_crear(n);
+  Particulas ps = reservadas(n);
   for (int i = 0; i < n; i++) {
     double u;
     do {
@@ -111,7 +85,7 @@ Particulas generar_plummer(int n, uint64_t semilla, double a, double c) {
 Particulas generar_repetidas(int n_unicas, int n_grupos, int tam,
                              uint64_t semilla) {
   int n = n_unicas + n_grupos * tam;
-  Particulas ps = particulas_crear(n);
+  Particulas ps = reservadas(n);
   int i = 0;
   for (int u = 0; u < n_unicas + n_grupos; u++) {
     double x = uniforme01(&semilla);
@@ -130,7 +104,7 @@ Particulas generar_repetidas(int n_unicas, int n_grupos, int tam,
 }
 
 Particulas desde_puntos(int n, const double (*p)[3], const double *m) {
-  Particulas ps = particulas_crear(n);
+  Particulas ps = reservadas(n);
   for (int i = 0; i < n; i++) {
     ps.x[i] = p[i][0];
     ps.y[i] = p[i][1];

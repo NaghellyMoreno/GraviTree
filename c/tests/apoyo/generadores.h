@@ -4,9 +4,9 @@
  * Apoyo común de las pruebas (no es dominio ni se mide). Las partículas se
  * generan aquí, sin io, y se ordenan con caja_raiz, claves_morton,
  * ordenar_por_clave y permutar, como lo hará ordenar() en la versión
- * secuencial. Reserva todos los arreglos; las velocidades empiezan en
- * cero y no se permutan (las pruebas que las usan las llenan después de
- * ordenar).
+ * secuencial. Reservan con particulas_reservar y se liberan con
+ * particulas_destruir. Las velocidades empiezan en cero y no se permutan
+ * (las pruebas que las usan las llenan después de ordenar).
  */
 #ifndef GRAVITREE_PRUEBAS_GENERADORES_H
 #define GRAVITREE_PRUEBAS_GENERADORES_H
@@ -17,9 +17,6 @@
 
 uint64_t splitmix64(uint64_t *estado);
 double uniforme01(uint64_t *estado);
-
-Particulas particulas_crear(int n);
-void particulas_liberar(Particulas *ps);
 
 /* Caja, claves y orden Morton: deja ps listo para arbol_construir. */
 void ordenar_particulas(Particulas *ps);
