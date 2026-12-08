@@ -24,7 +24,9 @@ CPPFLAGS += -Ic/include
 LDLIBS += -lm
 
 BUILD := build
-PRUEBAS_C := $(wildcard c/tests/*.c)
+# Las pruebas de v3 (test_v3_*.c) llevan OpenMP: las corre test-v3, no test-c.
+PRUEBAS_C := $(filter-out c/tests/test_v3_%.c,$(wildcard c/tests/*.c))
+PRUEBAS_V3 := $(wildcard c/tests/test_v3_*.c)
 # Apoyo común de las pruebas (generadores): se enlaza con cada prueba.
 APOYO_C := $(wildcard c/tests/apoyo/*.c)
 FUENTES_C := $(wildcard c/src/dominio/*.c c/src/aplicacion/*.c c/src/adaptadores/*.c)
@@ -34,10 +36,12 @@ ENCABEZADOS := $(wildcard c/include/gravitree/*.h)
 # Ejecutables: cada versión tiene un main de una línea (main_<versión>.c) y
 # no se enlaza con las pruebas, que tienen su propio main.
 SECUENCIAL := $(BUILD)/cc/gravitree_secuencial
+# v3 OpenMP: se compila con $(OMPCC) -fopenmp, con su propia copia del dominio.
+FUENTES_V3 := c/src/versiones/v3_openmp.c
+OMPFLAGS := -fopenmp -Ic/src/versiones
 
-.PHONY: test test-c compilar-c test-python secuencial claves contar bench web clean
-
-test: test-c test-python
+.PHONY: test test-c compilar-c compilar-v3 test-v3 test-python secuencial claves contar bench web clean
+test: test-c test-v3 test-python
 
 # Regla: no se mezclan .o de compiladores distintos. Cada compilador tiene
 # su carpeta: $(BUILD)/cc para $(CC). Cuando existan OpenMP y pthreads, su
@@ -77,6 +81,24 @@ secuencial: $(SECUENCIAL)
 $(SECUENCIAL): $(FUENTES_C) $(VERSIONES_C) c/src/versiones/main_secuencial.c $(ENCABEZADOS)
 	@mkdir -p $(BUILD)/cc
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(MEDIR) $(filter %.c,$^) -o $@ $(LDLIBS)
+
+# v3 OpenMP: el dominio y v3 se compilan otra vez con $(OMPCC) -fopenmp, en
+# $(BUILD)/omp lo medido (con $(MEDIR)) y en $(BUILD)/omp-test las pruebas.
+compilar-v3:
+	@mkdir -p $(BUILD)/omp
+	@set -e; for f in $(FUENTES_C) $(FUENTES_V3); do \
+		echo "OMPCC $$f"; \
+		$(OMPCC) $(CPPFLAGS) $(CFLAGS) $(OMPFLAGS) $(MEDIR) -c $$f -o $(BUILD)/omp/$$(basename $$f .c).o; \
+	done
+
+test-v3: compilar-v3
+	@mkdir -p $(BUILD)/omp-test
+	@set -e; for t in $(PRUEBAS_V3); do \
+		bin=$(BUILD)/omp-test/$$(basename $$t .c); \
+		echo "OMPCC $$t"; \
+		$(OMPCC) $(CPPFLAGS) $(CFLAGS) $(OMPFLAGS) $$t $(APOYO_C) $(FUENTES_C) $(FUENTES_V3) -o $$bin $(LDLIBS); \
+		./$$bin; \
+	done
 
 test-python:
 	@$(PYTHON) -m pytest -q tests/python; s=$$?; \
