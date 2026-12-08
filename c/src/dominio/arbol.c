@@ -208,7 +208,9 @@ int arbol_reservar_nivel(Arbol *a) {
    * nodo dentro del nivel siguiente. Secuencial y con enteros basta: es una
    * suma por nodo de la frontera (unas 1,5N en todo el árbol), mucho menos
    * que las búsquedas de contar y la masa y el cm de escribir. Es la parte
-   * serial de la construcción: v3 y v4 la miden aparte.
+   * serial de la construcción: v3 y v4 la miden aparte con --medir-reserva
+   * (docs/ALGORITMO.md), que imprime en stderr su tiempo y su fracción de
+   * construir_arbol. No es una fase del CSV de tiempos.
    */
   int total = 0;
   for (int j = 0; j < a->n_frontera; j++) {

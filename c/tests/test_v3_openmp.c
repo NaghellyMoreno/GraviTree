@@ -1,17 +1,33 @@
 /*
  * test_v3_openmp.c: pruebas del Motor OpenMP (v3) contra el Motor secuencial.
  *
- * motor_secuencial es la referencia. Con 1, 2, 3 y 4 hilos, motor_openmp debe
+ * motor_secuencial es la referencia, con 1, 2, 3 y 4 hilos. Casi todo debe
  * dar exactamente lo mismo, bit a bit: cada partícula hace las mismas cuentas
  * en el mismo orden y solo cambia qué hilo las hace.
+ *
+ * La excepción son las sumas prefijas del árbol. Con p > 1 se suman por
+ * bloques (un scan por hilo y después la base de cada bloque), en otro orden
+ * que la secuencial, y la suma en coma flotante no es asociativa. Cambian en
+ * los últimos dígitos la masa y el cm de las celdas de más de ARBOL_DIRECTO
+ * partículas y, con θ > 0, las aceleraciones que las usan. Ahí se acepta un
+ * error relativo de TOL_SUMAS; la estructura del árbol, que solo depende de
+ * las claves, sigue siendo idéntica. Con p = 1 hay un solo bloque y todo es
+ * bit a bit.
  *
  *  O1. ordenar: caja, claves, perm y las 10 columnas (uniforme, pares
  *      repetidos, y N = 3 y N = 1, con más hilos que partículas).
  *  O2. dos pasos con la nube reflejada entre ellos: perm se compone y sigue
  *      apuntando a la fila del archivo.
  *  O3. un paso completo (ordenar, árbol, aceleraciones, kick y drift) con
- *      θ = 0 y θ = 0,5, en uniforme, pares repetidos y Plummer.
+ *      θ = 0 (bit a bit: no se acepta ninguna celda, así que la masa y el cm
+ *      no se usan) y θ = 0,5, en uniforme, pares repetidos y Plummer.
  *  O4. iniciar fija p hilos y lee --schedule y --chunk con param_extra.
+ *  O5. construir_arbol contra arbol_construir: misma estructura bit a bit y
+ *      masa y cm dentro de TOL_SUMAS (bit a bit con p = 1), también con
+ *      grupos repetidos que obligan a crecer la memoria del árbol.
+ *  O6. el ejecutable con --medir-reserva imprime en stderr la línea
+ *      reserva_nivel,…,construccion,…,fraccion,… con la fracción en (0, 1);
+ *      sin la opción, no la imprime.
  *
  * Las partículas se generan con semilla fija (sin io), con splitmix64 y
  * uniforme01 de apoyo/generadores, en el orden del archivo (perm identidad).
@@ -24,14 +40,23 @@
 
 #include "apoyo/generadores.h"
 
+#include <math.h>
 #include <omp.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include <sys/wait.h>
 
 #define N_COLUMNAS 10
 #define EPS 0.01
 #define DT 0.001
+/*
+ * Error relativo aceptado cuando cambia el orden de las sumas prefijas. Una
+ * suma de N términos acumula un error del orden de N·ε_máquina ≈ 2000 ·
+ * 1,1e-16 ≈ 2e-13 relativo a la suma total; 1e-12 deja margen sin esconder
+ * un error real, que se vería como 1e-3 o más.
+ */
+#define TOL_SUMAS 1e-12
 
 static int fallas = 0;
 
@@ -124,6 +149,39 @@ static int iguales(const Particulas *a, const Particulas *b) {
   return 1;
 }
 
+/* max |a − b| / max |b| de una columna; 0 si las dos son cero. */
+static double error_columna(const double *a, const double *b, int n) {
+  double dif = 0.0, escala = 0.0;
+  for (int i = 0; i < n; i++) {
+    dif = fmax(dif, fabs(a[i] - b[i]));
+    escala = fmax(escala, fabs(b[i]));
+  }
+  return escala > 0.0 ? dif / escala : dif;
+}
+
+/*
+ * 1 si a y b tienen el mismo orden (caja, claves, perm y masas bit a bit) y
+ * posición, velocidad y aceleración dentro de TOL_SUMAS. Para θ > 0 y p > 1.
+ */
+static int cercanos(const Particulas *a, const Particulas *b) {
+  int n = a->n;
+  if (n != b->n || memcmp(&a->caja, &b->caja, sizeof(Caja)) != 0 ||
+      memcmp(a->claves, b->claves, n * sizeof(uint64_t)) != 0 ||
+      memcmp(a->perm, b->perm, n * sizeof(int)) != 0 ||
+      memcmp(a->m, b->m, n * sizeof(double)) != 0) {
+    return 0;
+  }
+  double *ca[N_COLUMNAS], *cb[N_COLUMNAS];
+  columnas(a, ca);
+  columnas(b, cb);
+  for (int c = 0; c < N_COLUMNAS; c++) {
+    if (!(error_columna(ca[c], cb[c], n) <= TOL_SUMAS)) {
+      return 0;
+    }
+  }
+  return 1;
+}
+
 /* ---- motores ---- */
 
 static Parametros parametros(int p, double theta) {
@@ -173,10 +231,13 @@ static void prueba_igual_a_secuencial(const char *nombre,
   for (int p = 1; p <= 4; p++) {
     Parametros par = parametros(p, theta);
     Particulas ps = correr(&motor_openmp, &par, archivo, solo_ordenar);
+    /* Bit a bit salvo cuando se usan las sumas prefijas por bloques: hace
+     * falta un paso con árbol, θ > 0 y más de un bloque. */
+    int exacto = solo_ordenar || theta == 0.0 || p == 1;
     char texto[160];
-    snprintf(texto, sizeof texto, "%s, p = %d: igual a la secuencial", nombre,
-             p);
-    revisar(texto, iguales(&ps, &ref));
+    snprintf(texto, sizeof texto, "%s, p = %d: %s", nombre, p,
+             exacto ? "igual a la secuencial" : "secuencial ± TOL_SUMAS");
+    revisar(texto, exacto ? iguales(&ps, &ref) : cercanos(&ps, &ref));
     particulas_destruir(&ps);
   }
   particulas_destruir(&ref);
@@ -251,6 +312,83 @@ static void prueba_paso_completo(void) {
   particulas_destruir(&uniforme);
 }
 
+/* 1 si los dos árboles tienen los mismos nodos: lo que solo depende de las
+ * claves (inicio, cuenta, lado, primer_hijo y siguiente), bit a bit. */
+static int misma_estructura(const Arbol *a, const Arbol *b) {
+  size_t k = (size_t)a->n_nodos;
+  return a->n_nodos == b->n_nodos &&
+         memcmp(a->inicio, b->inicio, k * sizeof(int)) == 0 &&
+         memcmp(a->cuenta, b->cuenta, k * sizeof(int)) == 0 &&
+         memcmp(a->primer_hijo, b->primer_hijo, k * sizeof(int)) == 0 &&
+         memcmp(a->siguiente, b->siguiente, k * sizeof(int)) == 0 &&
+         memcmp(a->lado, b->lado, k * sizeof(double)) == 0;
+}
+
+/* Mayor error de masa (relativo a la del nodo) y de cm (relativo al lado de
+ * la raíz) entre dos árboles con la misma estructura. */
+static double error_masa_cm(const Arbol *a, const Arbol *b) {
+  double err = 0.0;
+  for (int k = 0; k < a->n_nodos; k++) {
+    err = fmax(err, fabs(a->masa[k] - b->masa[k]) / b->masa[k]);
+    err = fmax(err, fabs(a->cm_x[k] - b->cm_x[k]) / b->lado[0]);
+    err = fmax(err, fabs(a->cm_y[k] - b->cm_y[k]) / b->lado[0]);
+    err = fmax(err, fabs(a->cm_z[k] - b->cm_z[k]) / b->lado[0]);
+  }
+  return err;
+}
+
+/* O5: construir_arbol de v3 contra arbol_construir del dominio, sobre las
+ * partículas ya ordenadas por la secuencial. */
+static void prueba_arbol(const char *nombre, const Particulas *archivo) {
+  Parametros par_sec = parametros(1, 0.5);
+  Particulas ps = correr(&motor_secuencial, &par_sec, archivo, 1);
+  Arbol *ref = arbol_crear(ps.n);
+  arbol_construir(ref, &ps);
+  for (int p = 1; p <= 4; p++) {
+    Parametros par = parametros(p, 0.5);
+    /* Capacidad para 1 partícula: obliga a crecer la memoria, como en el
+     * primer paso de una simulación con partículas repetidas. */
+    Arbol *a = arbol_crear(1);
+    motor_openmp.iniciar(&par);
+    motor_openmp.construir_arbol(&ps, a);
+    motor_openmp.cerrar();
+    int estructura = misma_estructura(a, ref);
+    double err = estructura ? error_masa_cm(a, ref) : INFINITY;
+    char texto[160];
+    snprintf(texto, sizeof texto,
+             "O5 árbol, %s, p = %d: %d nodos, estructura igual, masa y cm "
+             "%s (error %.1e)",
+             nombre, p, ref->n_nodos, p == 1 ? "bit a bit" : "± TOL_SUMAS",
+             err);
+    revisar(texto, estructura && (p == 1 ? err == 0.0 : err <= TOL_SUMAS));
+    arbol_destruir(a);
+  }
+  arbol_destruir(ref);
+  particulas_destruir(&ps);
+}
+
+static void prueba_arboles(void) {
+  Particulas uniforme = generar(2000, 42, 0);
+  Particulas pares = generar(2000, 42, 1);
+  Particulas plummer = generar_plummer_con_v(2000, 5);
+  /* 500 únicas y 100 grupos de 5 idénticas: cadenas hasta el nivel 21. */
+  Particulas repetidas = generar_repetidas(500, 100, 5, 9);
+  Particulas tres = generar(3, 42, 0);
+  Particulas una = generar(1, 42, 0);
+  prueba_arbol("uniforme N = 2000", &uniforme);
+  prueba_arbol("pares repetidos", &pares);
+  prueba_arbol("Plummer", &plummer);
+  prueba_arbol("grupos de 5 repetidas", &repetidas);
+  prueba_arbol("N = 3", &tres);
+  prueba_arbol("N = 1", &una);
+  particulas_destruir(&una);
+  particulas_destruir(&tres);
+  particulas_destruir(&repetidas);
+  particulas_destruir(&plummer);
+  particulas_destruir(&pares);
+  particulas_destruir(&uniforme);
+}
+
 /* O4: lo que iniciar deja fijado en OpenMP. */
 static void revisar_iniciar(const char *nombre, Parametros *par,
                             omp_sched_t tipo, int chunk) {
@@ -281,6 +419,71 @@ static void prueba_iniciar(void) {
   revisar_iniciar("--schedule repetido", &par, omp_sched_dynamic, 10);
 }
 
+/* ---- O6: --medir-reserva en el ejecutable ---- */
+
+#define BINARIO_V3 "build/omp/gravitree_openmp"
+#define RUTA_GOLDEN "tests/golden/ic_2000.txt"
+#define PREFIJO_RESERVA "reserva_nivel,"
+
+/*
+ * Corre el ejecutable con el golden y las opciones `extra`. Lee su stderr
+ * (stdout va a /dev/null), cuenta en *veces las líneas que empiezan con
+ * PREFIJO_RESERVA y guarda la última en `linea` ("" si no hay). Devuelve el
+ * código de salida, o -1 si no se pudo correr.
+ */
+static int correr_v3(const char *extra, char *linea, size_t tam, int *veces) {
+  char orden[512];
+  snprintf(orden, sizeof orden,
+           "%s --input %s --steps 2 -p 2 %s 2>&1 >/dev/null", BINARIO_V3,
+           RUTA_GOLDEN, extra);
+  linea[0] = '\0';
+  *veces = 0;
+  FILE *f = popen(orden, "r");
+  if (f == NULL) {
+    return -1;
+  }
+  char buf[512];
+  while (fgets(buf, sizeof buf, f) != NULL) {
+    if (strncmp(buf, PREFIJO_RESERVA, strlen(PREFIJO_RESERVA)) == 0) {
+      snprintf(linea, tam, "%s", buf);
+      (*veces)++;
+    }
+  }
+  int s = pclose(f);
+  return WIFEXITED(s) ? WEXITSTATUS(s) : -1;
+}
+
+/*
+ * Con --medir-reserva, cerrar imprime una línea
+ *   reserva_nivel,<s>,construccion,<s>,fraccion,<reserva/construccion>
+ * en stderr. reserva_nivel es parte de construir_arbol, así que la fracción
+ * está en (0, 1). Sin la opción no se mide nada y la línea no aparece.
+ */
+static void prueba_medir_reserva(void) {
+  char linea[512];
+  int veces;
+  int codigo = correr_v3("--medir-reserva", linea, sizeof linea, &veces);
+  revisar("O6 --medir-reserva: termina con código 0", codigo == 0);
+  revisar("O6 --medir-reserva: una línea reserva_nivel en stderr", veces == 1);
+
+  double reserva = 0.0, construccion = 0.0, fraccion = 0.0;
+  int leidos = sscanf(linea, "reserva_nivel,%lf,construccion,%lf,fraccion,%lf",
+                      &reserva, &construccion, &fraccion);
+  revisar("O6 formato reserva_nivel,<s>,construccion,<s>,fraccion,<f>",
+          leidos == 3);
+  printf("        reserva %.3e s, construcción %.3e s, fracción %.3f\n",
+         reserva, construccion, fraccion);
+  revisar("O6 reserva > 0 y fracción en (0, 1)",
+          leidos == 3 && reserva > 0.0 && fraccion > 0.0 && fraccion < 1.0);
+  revisar("O6 fracción = reserva / construccion",
+          leidos == 3 && construccion > 0.0 &&
+              fabs(fraccion - reserva / construccion) <= 1e-12);
+
+  codigo = correr_v3("", linea, sizeof linea, &veces);
+  revisar("O6 sin la opción: código 0 y ninguna línea reserva_nivel",
+          codigo == 0 && veces == 0);
+}
+
 int main(void) {
   printf("test_v3_openmp\n");
   prueba_ordenar();
@@ -288,6 +491,8 @@ int main(void) {
   prueba_dos_pasos(1);
   prueba_paso_completo();
   prueba_iniciar();
+  prueba_arboles();
+  prueba_medir_reserva();
   if (fallas > 0) {
     printf("test_v3_openmp: %d fallas\n", fallas);
     return 1;

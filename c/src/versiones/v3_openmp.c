@@ -11,12 +11,14 @@
  * OpenMP (omp_set_num_threads, omp_set_schedule). Las funciones llevan el
  * prefijo v3_ (los nombres omp_ son de OpenMP); solo se exporta motor_openmp.
  *
- * En paralelo: ordenar, aceleraciones, kick y drift. construir_arbol llama
- * todavía a arbol_construir en un solo hilo; su versión por niveles es el
- * paso siguiente.
+ * Todo el Motor reparte trabajo entre hilos. Lo que sigue secuencial son
+ * partes O(1) u O(p) entre fases (el scan de los histogramas y de los totales
+ * de bloque), caja_raiz, y arbol_reservar_nivel, la suma de n_hijos de cada
+ * nivel, que es la fracción serial de la construcción.
  */
 #include "gravitree/arbol.h"
 #include "gravitree/dominio.h"
+#include "gravitree/medicion.h"
 #include "gravitree/motor.h"
 #include "gravitree/versiones.h"
 
@@ -37,8 +39,9 @@ _Static_assert(RADIX_PASADAS % 2 == 0, "el radix debe hacer pasadas pares");
 
 typedef struct {
   double theta, eps;
-  int hilos; /* par->p: tamaño de los equipos de OpenMP */
-  int *hist; /* hilos × RADIX_DIGITOS: un histograma por hilo */
+  int hilos;       /* par->p: tamaño de los equipos de OpenMP */
+  int *hist;       /* hilos × RADIX_DIGITOS: un histograma por hilo */
+  double *totales; /* hilos × 4: totales de m, mx, my, mz de cada bloque */
   /* Buffers de ordenar para `capacidad` partículas: se reservan en el
    * primer uso y solo crecen, para no hacer malloc en cada paso. */
   int capacidad;
@@ -46,6 +49,10 @@ typedef struct {
   int *orden;           /* orden de este paso, sobre el orden de entrada */
   int *orden_aux;       /* destino del radix; luego, perm compuesta */
   double *aux;          /* destino de permutar, antes de copiar de vuelta */
+  /* --medir-reserva: segundos acumulados de arbol_reservar_nivel y de todo
+   * construir_arbol, que cerrar imprime en stderr. */
+  int medir_reserva;
+  double t_reserva, t_construccion;
 } Estado;
 
 static Estado estado;
@@ -130,6 +137,11 @@ static void v3_iniciar(const Parametros *par) {
   omp_set_num_threads(par->p);
   fijar_schedule(par);
   estado.hist = reservar((size_t)par->p * RADIX_DIGITOS * sizeof(int));
+  estado.totales = reservar((size_t)par->p * 4 * sizeof(double));
+  /* Opción sin valor: cli la guarda como "1"; si no se pasó, NULL. */
+  estado.medir_reserva = param_extra(par, "medir-reserva", NULL) != NULL;
+  estado.t_reserva = 0.0;
+  estado.t_construccion = 0.0;
 }
 
 /*
@@ -242,10 +254,88 @@ static void v3_ordenar(Particulas *ps) {
   }
 }
 
-/* Por ahora en un solo hilo: la construcción por niveles es el paso siguiente.
+/*
+ * Sumas prefijas de masa y momentos por bloques, un bloque por hilo
+ * (docs/ALGORITMO.md, módulos `scan` y `prefijas`):
+ *  1. cada hilo escribe los términos de su trozo y hace su scan local;
+ *  2. cada hilo suma los totales de los bloques anteriores al suyo, que son
+ *     a lo sumo p − 1: esa es la base de su bloque;
+ *  3. cada hilo le suma su base a su bloque.
+ * Con un solo hilo la base es 0 y el resultado es el de prefijas_calcular,
+ * bit a bit. Con más, las sumas van en otro orden y cambian los últimos
+ * dígitos (la suma en coma flotante no es asociativa).
+ */
+static void prefijas_paralelas(Prefijas *pre, const Particulas *ps) {
+  int n = ps->n;
+  double *totales = estado.totales;
+#pragma omp parallel
+  {
+    int t = omp_get_thread_num();
+    int desde, hasta;
+    trozo(n, t, omp_get_num_threads(), &desde, &hasta);
+    prefijas_terminos(pre, ps, desde, hasta);
+    prefijas_scan_bloque(pre, desde, hasta, totales + 4 * t);
+    /* La base necesita los totales de todos los bloques anteriores. */
+#pragma omp barrier
+    double base[4] = {0.0, 0.0, 0.0, 0.0};
+    for (int u = 0; u < t; u++) {
+      for (int c = 0; c < 4; c++) {
+        base[c] += totales[4 * u + c];
+      }
+    }
+    prefijas_desplazar(pre, desde, hasta, base);
+  }
+}
+
+/*
+ * Las fases de arbol_construir, con las que van por rango repartidas en
+ * trozos de la frontera: cada nodo j de la frontera escribe solo sus
+ * posiciones (n_hijos[j], sus 9 cortes, su primer_hijo y sus hijos, que
+ * ocupan [desplazamiento[j], desplazamiento[j] + n_hijos[j]) del nivel
+ * siguiente), así que los trozos no se pisan.
+ *
+ * arbol_reservar_nivel queda secuencial entre las dos regiones: es la suma
+ * de n_hijos de todo el nivel (la parte serial de la construcción) y puede
+ * mover los arreglos con realloc. Por eso cada región vuelve a leer a->…
+ * y no se guardan punteros a los arreglos del árbol de un nivel a otro.
+ *
+ * Con --medir-reserva se cronometra esa fracción serial y la construcción
+ * entera (docs/ALGORITMO.md). Sin la opción no se lee el reloj.
  */
 static void v3_construir_arbol(const Particulas *ps, Arbol *a) {
-  arbol_construir(a, ps);
+  int medir = estado.medir_reserva;
+  double t0 = medir ? medicion_reloj() : 0.0;
+  arbol_preparar(a, ps); /* secuencial: precondición y memoria */
+  prefijas_paralelas(&a->pre, ps);
+  arbol_escribir_raiz(a, ps); /* O(1); usa las prefijas ya completas */
+  for (;;) {
+#pragma omp parallel
+    {
+      int j0, j1;
+      trozo(a->n_frontera, omp_get_thread_num(), omp_get_num_threads(), &j0,
+            &j1);
+      arbol_contar_hijos(a, ps, j0, j1);
+    } /* barrera implícita: reservar necesita n_hijos de todo el nivel */
+    double r0 = medir ? medicion_reloj() : 0.0;
+    int hijos = arbol_reservar_nivel(a);
+    if (medir) {
+      estado.t_reserva += medicion_reloj() - r0;
+    }
+    if (hijos == 0) {
+      break; /* el nivel siguiente queda vacío: todo son hojas */
+    }
+#pragma omp parallel
+    {
+      int j0, j1;
+      trozo(a->n_frontera, omp_get_thread_num(), omp_get_num_threads(), &j0,
+            &j1);
+      arbol_escribir_hijos(a, ps, j0, j1);
+    } /* barrera implícita: el nivel siguiente lee los hijos ya escritos */
+    arbol_avanzar_nivel(a);
+  }
+  if (medir) {
+    estado.t_construccion += medicion_reloj() - t0;
+  }
 }
 
 /*
@@ -281,10 +371,26 @@ static void v3_drift(Particulas *ps, double dt) {
   }
 }
 
+/*
+ * --medir-reserva: una línea en stderr con lo acumulado en todos los pasos.
+ * No va al CSV de tiempos, cuyas 5 fases son del contrato común.
+ */
+static void imprimir_reserva(void) {
+  double t_r = estado.t_reserva, t_c = estado.t_construccion;
+  fprintf(stderr, "reserva_nivel,%.17g,construccion,%.17g,fraccion,%.17g\n",
+          t_r, t_c, t_c > 0.0 ? t_r / t_c : 0.0);
+}
+
 static void v3_cerrar(void) {
+  if (estado.medir_reserva) {
+    imprimir_reserva();
+    estado.medir_reserva = 0;
+  }
   liberar_buffers();
   free(estado.hist);
+  free(estado.totales);
   estado.hist = NULL;
+  estado.totales = NULL;
 }
 
 const Motor motor_openmp = {
