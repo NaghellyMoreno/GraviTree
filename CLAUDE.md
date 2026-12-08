@@ -34,7 +34,7 @@ Capas: dominio → aplicación → adaptadores → versiones → presentación.
 - La energía (cálculo y `reunir`) y el `--dump-acc` no se cronometran. Las mediciones de escalado se corren **sin `--energy`**.
 
 **Funciones del dominio para paralelizar** (siguen siendo puras y por rango):
-- Orden: `radix_histograma` y `radix_dispersar` (radix por pasadas de 8 bits). `qsort`/`ordenar_por_clave` **solo en la versión secuencial**.
+- Orden: `radix_histograma` y `radix_dispersar` (radix por pasadas de 8 bits). `qsort`/`ordenar_por_clave` **solo en la versión secuencial y en el proceso principal de v1**, que delega `ordenar` y `construir_arbol` en un `MotorSecuencial` interno: juntos son ≈ 3 % del paso con N = 200 000 y p = 1 (2,9 % y 3,4 % en dos corridas) (medición en `docs/ALGORITMO.md`, «Plan de paralelización de v1»), así que el radix no se traduce a Python.
 - Sumas prefijas: `scan_bloque` y `scan_desplazar` (por bloques).
 - MPI: `distancia_a_caja` y `celdas_para_caja(arbol, caja, theta)`, que devuelve las celdas aceptadas y las hojas que se envían a un proceso remoto. El envío de mensajes es de la versión, no del dominio.
 
