@@ -110,3 +110,65 @@ def test_v7_por_bloques_igual_que_de_una_vez():
     de_una_vez = verifica.acc_referencia(pos, m, EPS, bloque=257)
     for bloque in (1, 7, 64):
         assert np.array_equal(verifica.acc_referencia(pos, m, EPS, bloque=bloque), de_una_vez)
+
+
+# Límite de la mediana según θ (docs/PLAN_DESARROLLO.md, sección 8). Cada prueba usa
+# aceleraciones con el mismo error relativo x en todas las partículas, así que la mediana
+# es x: queda justo por debajo o por encima del límite de su fila.
+
+
+def _con_error(tmp_path, ref, x, nombre):
+    """acc = ref·(1 + x): |a − a_ref| / |a_ref| = x en cada partícula."""
+    acc = tmp_path / nombre
+    (ref * (1.0 + x)).tofile(acc)
+    return acc
+
+
+def test_v8_theta_0_maximo_menor_que_1e_10(caso, tmp_path):
+    ic, _, ref = caso
+    assert _correr(ic, _con_error(tmp_path, ref, 5e-11, "bien.bin"), 0) == 0
+    assert _correr(ic, _con_error(tmp_path, ref, 2e-10, "mal.bin"), 0) == 1
+
+
+def test_v9_theta_hasta_05_mediana_menor_que_1e_2(caso, tmp_path):
+    ic, _, ref = caso
+    for theta in (0.3, 0.5):
+        assert _correr(ic, _con_error(tmp_path, ref, 0.8e-2, "bien.bin"), theta) == 0
+        assert _correr(ic, _con_error(tmp_path, ref, 1.2e-2, "mal.bin"), theta) == 1
+
+
+def test_v10_theta_hasta_07_mediana_menor_que_2e_2(caso, tmp_path):
+    ic, _, ref = caso
+    for theta in (0.6, 0.7):
+        assert _correr(ic, _con_error(tmp_path, ref, 1.5e-2, "bien.bin"), theta) == 0
+        assert _correr(ic, _con_error(tmp_path, ref, 2.5e-2, "mal.bin"), theta) == 1
+
+
+def test_v11_theta_hasta_1_mediana_menor_que_5e_2(caso, tmp_path):
+    ic, _, ref = caso
+    for theta in (0.8, 1.0):
+        assert _correr(ic, _con_error(tmp_path, ref, 4e-2, "bien.bin"), theta) == 0
+        assert _correr(ic, _con_error(tmp_path, ref, 6e-2, "mal.bin"), theta) == 1
+
+
+def test_v12_theta_mayor_que_1_mediana_informativa(caso, tmp_path, capsys):
+    ic, _, ref = caso
+    capsys.readouterr()
+    assert _correr(ic, _con_error(tmp_path, ref, 0.5, "grande.bin"), 1.2) == 0
+    fila = [x for x in capsys.readouterr().out.splitlines() if "mediana" in x][0]
+    assert "(informativo)" in fila
+
+
+def test_v13_limite_impreso_y_bordes_de_cada_tramo(caso, tmp_path, capsys):
+    """El límite que se aplica sale en la fila de la mediana; θ en el borde va al tramo menor."""
+    ic, acc, _ = caso
+    for theta, texto in ((0.5, "< 1e-02"), (0.7, "< 2e-02"), (1.0, "< 5e-02")):
+        capsys.readouterr()
+        assert _correr(ic, acc, theta) == 0
+        fila = [x for x in capsys.readouterr().out.splitlines() if "mediana" in x][0]
+        assert texto in fila
+    assert verifica.limite_mediana(0.5) == 1e-2
+    assert verifica.limite_mediana(0.50001) == 2e-2
+    assert verifica.limite_mediana(0.7) == 2e-2
+    assert verifica.limite_mediana(1.0) == 5e-2
+    assert verifica.limite_mediana(1.0001) is None

@@ -197,7 +197,7 @@ Cada fase termina con un criterio de salida verificable y una etiqueta en git. L
 - Ejecución con las distribuciones de dos cúmulos y volumen concentrado, observando el balance de carga con un monitor del sistema.
 - Prueba completa sin conexión a internet en los equipos de presentación.
 
-**Criterio de salida:** todas las versiones correctas en las tres distribuciones.
+**Criterio de salida:** todas las versiones correctas en las tres distribuciones, con los criterios de la sección 8 (`tools/matriz_verificacion.sh` sin filas que fallen).
 
 ### Fase 6 · Medición y análisis
 
@@ -241,13 +241,77 @@ La verificación de correctitud nunca se considera extensión.
 | `fuerzas` | Suma directa | Σ mᵢaᵢ ≈ 0 (tercera ley de Newton) |
 | `integrador` | Órbita circular de dos cuerpos | Vuelve cerca del inicio con energía casi constante |
 
-**Verificación de versiones** con `tools/verifica.py`: mediana y percentil 99 del error relativo de las aceleraciones frente a la suma directa, y deriva de energía en 100 pasos.
+**Verificación de versiones** con `tools/verifica.py` (una corrida) y `tools/matriz_verificacion.sh` (fase 5: distribución × θ × p para una versión, con resumen en `resultados/verificacion_<version>.csv`). Los criterios se fijaron con la matriz de la fase 5 (registro en `resultados/f5_matriz_v3/`). Esa matriz mostró que los umbrales iniciales, pensados para el golden uniforme, fallaban también en la versión secuencial: no medían un error de las versiones, sino la aproximación de Barnes-Hut y el paso de tiempo.
 
-| Comprobación | Umbral inicial |
+**1. Aceleraciones** del paso 0 frente a la suma directa. El enunciado pide un error «aceptable para el θ elegido»: con θ más grande se aceptan celdas más cercanas y el error de la aproximación crece, así que cada θ tiene su límite.
+
+| θ | Criterio |
 | --- | --- |
-| θ = 0 | Error < 10⁻¹⁰ (10⁻⁵ en CUDA por usar `float`) |
-| θ = 0,5 | Mediana < 10⁻² |
-| Energía, N = 2 000, 100 pasos | \|ΔE/E₀\| < 10⁻³ |
-| Dominio en C frente a dominio en Python | Coincidencia casi a precisión de máquina |
+| θ = 0 | Error máximo < 10⁻¹⁰ (10⁻⁵ en CUDA por usar `float`) |
+| 0 < θ ≤ 0,5 | Mediana < 10⁻² |
+| 0,5 < θ ≤ 0,7 | Mediana < 2·10⁻² |
+| 0,7 < θ ≤ 1 | Mediana < 5·10⁻² |
+| θ > 1 | Mediana informativa |
 
-Los umbrales se ajustan con las primeras mediciones y quedan documentados en el informe.
+Cada límite deja al menos 1,5× de margen sobre la mediana de la versión secuencial con N = 2 000 en las tres distribuciones:
+
+| θ | Uniforme (golden) | Cúmulos | Concentrado | Límite | Margen mínimo |
+| --- | --- | --- | --- | --- | --- |
+| 0,3 | 9,3·10⁻⁴ | 9,1·10⁻⁴ | 6,6·10⁻⁴ | 10⁻² | 10,7× |
+| 0,5 | 3,9·10⁻³ | 3,6·10⁻³ | 2,6·10⁻³ | 10⁻² | 2,6× |
+| 0,7 | 1,005·10⁻² | 8,0·10⁻³ | 6,2·10⁻³ | 2·10⁻² | 1,99× |
+| 1 | 2,6·10⁻² | 1,9·10⁻² | 1,6·10⁻² | 5·10⁻² | 1,94× |
+
+**2. Paso de tiempo:** dt ≤ ¼·√(ε³/(G·M)), con M la masa total. √(ε³/(G·M)) es la escala de tiempo de un encuentro suavizado: una partícula a distancia ε de la masa M tiene aceleración G·M/ε² y recorre ε en ese tiempo. El ¼ da varios pasos por encuentro. Con G = M = 1 y ε = 0,01, dt ≤ 2,5·10⁻⁴. El dt por defecto (10⁻³) es la escala del encuentro misma, 4 veces el límite: sirve para distribuciones poco densas como el golden, donde casi no hay pares a distancia ε, pero no para cúmulos ni concentrado. La regla vale también para la distribución de la demostración. Con θ = 0, la deriva de energía baja unas 4 veces cada vez que dt se reduce a la mitad (leapfrog de orden 2; tiempo total 0,1):
+
+| Distribución | dt = 10⁻³ | 5·10⁻⁴ | 2,5·10⁻⁴ | 1,25·10⁻⁴ |
+| --- | --- | --- | --- | --- |
+| Cúmulos | 8,4·10⁻⁴ | 2,1·10⁻⁴ | 5,4·10⁻⁵ | 1,3·10⁻⁵ |
+| Concentrado | 5,0·10⁻³ | 1,4·10⁻³ | 3,4·10⁻⁴ | 8,6·10⁻⁵ |
+
+**3. Energía**, max_t |E_t − E₀| / |E₀| < 10⁻³:
+
+- **a.** En el golden uniforme con 0 < θ ≤ 0,7 y los valores por defecto (100 pasos, dt = 10⁻³). La deriva máxima es 2,9·10⁻⁵, con θ = 0,7.
+- **b.** En cualquier distribución con θ = 0 y dt según la regla, con el mismo tiempo total 0,1: 400 pasos de 2,5·10⁻⁴.
+- **c.** Con θ > 0 en cúmulos y concentrado, la energía es informativa. Con θ > 0 la energía potencial se calcula con el árbol (`potencial_bh`, con el mismo θ), y su error de aproximación cambia al moverse las partículas. Por eso la deriva mide el error de `potencial_bh` y no baja al reducir dt: en concentrado con θ = 0,5 da 3,6·10⁻³, 4,3·10⁻³ y 4,9·10⁻³ con dt = 10⁻³, 5·10⁻⁴ y 2,5·10⁻⁴.
+
+Tabla para el informe (versión secuencial, N = 2 000, 100 pasos, dt = 10⁻³): deriva de energía con θ > 0, que muestra cómo crece el error de `potencial_bh` con θ y con la densidad. La columna uniforme es el criterio 3a; las otras dos son informativas.
+
+| θ | Uniforme | Cúmulos | Concentrado |
+| --- | --- | --- | --- |
+| 0,3 | 3,1·10⁻⁶ | 4,4·10⁻⁴ | 3,5·10⁻³ |
+| 0,5 | 6,8·10⁻⁶ | 1,7·10⁻³ | 3,6·10⁻³ |
+| 0,7 | 2,9·10⁻⁵ | 4,2·10⁻³ | 6,9·10⁻³ |
+
+Las filas están en `resultados/verificacion_secuencial.csv` (`criterio = energia`).
+
+**Comparación con la secuencial.** Como con θ > 0 la energía de las distribuciones densas no es un criterio, una versión paralela se verifica además comparándola con la secuencial. Se comparan las aceleraciones del paso 0 partícula por partícula, `|a_i − sec_i| / |sec_i|`, y la energía de cada paso:
+
+- **θ = 0, o p = 1:** iguales bit a bit.
+- **θ > 0 y p > 1:** p99 de la diferencia < 10⁻¹⁰. El máximo, cuántas partículas pasan de 10⁻¹⁰ y la diferencia de energía, max_t |E_t − E_sec,t| / |E_sec,0|, se reportan como dato, no como criterio.
+
+**Por qué el p99 y no el máximo.** Con p > 1 el centro de masa de cada celda se suma en otro orden y cambia en ~10⁻¹³. Eso basta para que una celda que está justo en el borde de lado² < θ²·r² se abra en una versión y se acepte en la otra. Esa partícula difiere entonces en el orden del error de Barnes-Hut (~10⁻³) sin que haya un error, y con N grande eso le pasa a algunas partículas. Un máximo con tolerancia fija fallaría por esas pocas partículas; el p99 solo falla si la diferencia alcanza a más del 1 % de ellas, y eso ya no es redondeo. TOL_SUMAS = 10⁻¹² de las pruebas de C de v3 y v4 no cambia: ahí se compara el árbol y un paso, no una corrida de la matriz.
+
+Medido con N = 2 000 (`resultados/verificacion_openmp.csv` y `verificacion_pthreads.csv`). v3 y v4 dan los mismos valores porque reparten los mismos trozos. Con θ = 0 o p = 1, las 144 comparaciones salen bit a bit. Con θ > 0 y p > 1, el máximo sobre p = 2, 4, 6 y 12 y, en v3, sobre `static` y `dynamic`:
+
+| Distribución | θ | p99 | Máximo | Partículas > 10⁻¹⁰ | Energía |
+| --- | --- | --- | --- | --- | --- |
+| Uniforme | 0,3 | 4,3·10⁻¹⁴ | 8,5·10⁻¹⁴ | 0 | 5,9·10⁻¹⁶ |
+| Uniforme | 0,5 | 2,7·10⁻¹³ | 8,9·10⁻¹³ | 0 | 1,8·10⁻¹⁵ |
+| Uniforme | 0,7 | 4,4·10⁻¹³ | 2,2·10⁻¹² | 0 | 2,1·10⁻¹⁵ |
+| Cúmulos | 0,3 | 3,0·10⁻¹³ | 4,8·10⁻¹³ | 0 | 3,9·10⁻¹⁴ |
+| Cúmulos | 0,5 | 5,7·10⁻¹³ | 6,7·10⁻¹³ | 0 | 1,2·10⁻¹³ |
+| Cúmulos | 0,7 | 9,1·10⁻¹³ | 1,1·10⁻¹² | 0 | 2,4·10⁻¹³ |
+| Concentrado | 0,3 | 1,2·10⁻¹³ | 1,3·10⁻¹³ | 0 | 9,0·10⁻¹⁴ |
+| Concentrado | 0,5 | 2,6·10⁻¹³ | 3,0·10⁻¹³ | 0 | 1,8·10⁻¹³ |
+| Concentrado | 0,7 | 4,4·10⁻¹³ | 7,7·10⁻¹³ | 0 | 4,0·10⁻¹³ |
+
+**Para qué versiones vale.** La tabla de límites por θ (criterio 1), la regla del paso de tiempo (criterio 2) y los criterios de energía (3) valen para las cinco versiones, porque el dominio en Python coincide con el de C. La comparación con la secuencial depende de la versión:
+
+- **v1 multiprocessing:** como v3 y v4, porque usa el mismo árbol global.
+- **v2 MPI:** cada proceso usa su árbol local y el árbol esencial, no el global, así que la aceptación de celdas no es la misma que en la secuencial. Con θ > 0 se compara como en la prueba E2 del dominio: la mediana y el p99 del error frente a la suma directa tienen que ser ≤ 1,1× los de la secuencial. Con θ = 0, el error máximo frente a la suma directa tiene que ser < 10⁻¹⁰.
+- **v5 CUDA:** con θ = 0, < 10⁻⁵, por usar `float`. Su comparación con la secuencial se fija cuando se mida.
+
+La matriz de v1 y v2 será su verificación cuando existan.
+
+**Dominio en C frente a dominio en Python:** coincidencia casi a precisión de máquina.
