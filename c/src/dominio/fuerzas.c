@@ -121,9 +121,7 @@ void acc_rango(const Arbol *a, Particulas *ps, int desde, int hasta,
   }
 }
 
-/* ps es const pero ax/ay/az apuntan a memoria escribible: la función no
- * cambia la estructura, solo el contenido de los arreglos de aceleración. */
-void acc_directa(const Particulas *ps, int desde, int hasta, double eps) {
+void acc_directa(Particulas *ps, int desde, int hasta, double eps) {
   double eps2 = eps * eps;
   for (int i = desde; i < hasta; i++) {
     double xi = ps->x[i], yi = ps->y[i], zi = ps->z[i];

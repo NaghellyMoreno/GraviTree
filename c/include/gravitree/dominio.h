@@ -200,7 +200,7 @@ void acc_rango(const Arbol *a, Particulas *ps, int desde, int hasta,
  * Suma directa O(N²) para i en [desde, hasta), sobre las N fuentes y
  * saltando j == i. Escribe ps->ax/ay/az[i]. Es la referencia de las pruebas.
  */
-void acc_directa(const Particulas *ps, int desde, int hasta, double eps);
+void acc_directa(Particulas *ps, int desde, int hasta, double eps);
 
 /* ---- esencial.c ---- */
 
