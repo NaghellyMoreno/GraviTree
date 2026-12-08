@@ -4,8 +4,9 @@
  * Apoyo común de las pruebas (no es dominio ni se mide). Las partículas se
  * generan aquí, sin io, y se ordenan con caja_raiz, claves_morton,
  * ordenar_por_clave y permutar, como lo hará ordenar() en la versión
- * secuencial. Reserva x, y, z, ax, ay, az, m, claves y perm; las
- * velocidades quedan en NULL.
+ * secuencial. Reserva todos los arreglos; las velocidades empiezan en
+ * cero y no se permutan (las pruebas que las usan las llenan después de
+ * ordenar).
  */
 #ifndef GRAVITREE_PRUEBAS_GENERADORES_H
 #define GRAVITREE_PRUEBAS_GENERADORES_H

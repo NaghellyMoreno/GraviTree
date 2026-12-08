@@ -23,6 +23,9 @@ Particulas particulas_crear(int n) {
   ps.x = malloc(n * sizeof(double));
   ps.y = malloc(n * sizeof(double));
   ps.z = malloc(n * sizeof(double));
+  ps.vx = calloc(n, sizeof(double));
+  ps.vy = calloc(n, sizeof(double));
+  ps.vz = calloc(n, sizeof(double));
   ps.ax = calloc(n, sizeof(double));
   ps.ay = calloc(n, sizeof(double));
   ps.az = calloc(n, sizeof(double));
@@ -36,6 +39,9 @@ void particulas_liberar(Particulas *ps) {
   free(ps->x);
   free(ps->y);
   free(ps->z);
+  free(ps->vx);
+  free(ps->vy);
+  free(ps->vz);
   free(ps->ax);
   free(ps->ay);
   free(ps->az);

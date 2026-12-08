@@ -236,4 +236,17 @@ void celdas_para_caja(const Arbol *a, CajaEjes caja, double theta, int *celdas,
                       int cap_celdas, int *n_celdas, int *hojas, int cap_hojas,
                       int *n_hojas);
 
+/* ---- integrador.c ---- */
+
+/*
+ * Medias etapas del leapfrog kick–drift–kick, para i en [desde, hasta).
+ * Cada i escribe solo sus posiciones. El bucle de pasos es de simulacion.
+ */
+
+/* v += a · dt_medio */
+void kick(Particulas *ps, double dt_medio, int desde, int hasta);
+
+/* x += v · dt */
+void drift(Particulas *ps, double dt, int desde, int hasta);
+
 #endif /* GRAVITREE_DOMINIO_H */
