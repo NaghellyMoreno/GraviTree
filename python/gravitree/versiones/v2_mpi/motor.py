@@ -14,7 +14,6 @@ from mpi4py import MPI
 
 from gravitree.adaptadores.cli import MAIN_ERR_EJECUCION, MAIN_ERR_PARAMETROS
 from gravitree.aplicacion.medicion import FASE_COMUNICACION, medicion_reloj, medicion_sumar
-from gravitree.aplicacion.parametros import param_extra
 from gravitree.dominio.arbol import EST_N_NODOS, arbol_construir
 from gravitree.dominio.caja import caja_raiz
 from gravitree.dominio.esencial import caja_ajustada
@@ -29,6 +28,7 @@ from gravitree.versiones.v2_mpi.esencial_local import (
     let_empacar,
 )
 from gravitree.versiones.v2_mpi.intercambio import Intercambio, desplazamientos, intercambiar
+from gravitree.versiones.v2_mpi.opciones import Bytes, opciones_validar
 from gravitree.versiones.v2_mpi.particulas_locales import (
     PocasParticulas,
     buffers_asegurar,
@@ -37,11 +37,7 @@ from gravitree.versiones.v2_mpi.particulas_locales import (
     primer_reparto,
     vistas_asignar,
 )
-
-PARTICIONES = ("conteo",)  # costo llega en el paso 16 (decisión k)
-
-
-REUNIR_COLUMNAS = 10  # float64 por partícula en reunir: pos (3), v (3), acc (3) y m (1)
+from gravitree.versiones.v2_mpi.reunion import REUNIR_COLUMNAS, reunir_en_0
 
 
 class MotorMPI:
@@ -53,7 +49,7 @@ class MotorMPI:
         self.comm = None
         self.rank = 0
         self.size = 1
-        self.medir_bytes = False
+        self.bytes = None  # los contadores de --medir-bytes, solo con la opción
         self._liberar()
 
     def _liberar(self):
@@ -95,22 +91,10 @@ class MotorMPI:
         self.rank = self.comm.Get_rank()
         self.size = self.comm.Get_size()
         self._liberar()
-        if par.p != self.size:
-            self._salir(
-                MAIN_ERR_PARAMETROS,
-                f"-p {par.p} no coincide con el número de procesos ({self.size})",
-            )
-        particion = param_extra(par, "particion", PARTICIONES[0])
-        if particion == "costo":
-            self._salir(MAIN_ERR_PARAMETROS, "--particion costo no está implementada todavía")
-        if particion not in PARTICIONES:
-            self._salir(MAIN_ERR_PARAMETROS, f'--particion debe ser conteo: "{particion}"')
-        # Sin valor, como --medir-reserva: cli la guarda como "1"; otro valor es un error,
-        # para que --medir-bytes 0 no mida en silencio.
-        medir = param_extra(par, "medir-bytes", None)
-        if medir is not None and medir != "1":
-            self._salir(MAIN_ERR_PARAMETROS, f'--medir-bytes no lleva valor: "{medir}"')
-        self.medir_bytes = medir is not None
+        mensaje, medir_bytes = opciones_validar(par, self.size)
+        if mensaje is not None:
+            self._salir(MAIN_ERR_PARAMETROS, mensaje)
+        self.bytes = Bytes(self.rank) if medir_bytes else None
 
     def _caja_global(self, ps):
         """caja_raiz de los 2 extremos globales: igual bit a bit a la de las N (MPI0)."""
@@ -146,44 +130,16 @@ class MotorMPI:
             self.reunido = False
 
     def reunir(self, ps):
-        """Junta las N en el 0, en orden Morton global (su tramo va primero y los tramos
-        son contiguos). Idempotente: si ya está reunido no hace nada. Los demás procesos
-        no cambian. Gather de n y Gatherv de float64 (n, 10), perm y claves; el 0 recibe
-        en el lugar (IN_PLACE) sobre sus propios datos."""
+        """Junta las N en el 0 (reunion.reunir_en_0). Idempotente: si ya está reunido no
+        hace nada."""
         if self.reunido:
             return
-        comm, n = self.comm, ps.n
-        es_0 = self.rank == 0
-        cuentas = np.empty(self.size, dtype=np.int64)
-        self._mpi(comm.Gather, np.array([n], dtype=np.int64), cuentas if es_0 else None, root=0)
-        total = self.n_total if es_0 else n
-        self.reunir_filas = crecer(self.reunir_filas, total, False)
-        filas = self.reunir_filas[:total]
-        filas[:n, 0:3] = ps.pos
-        filas[:n, 3:6] = ps.v
-        filas[:n, 6:9] = ps.acc
-        filas[:n, 9] = ps.m
-        if es_0:
-            buffers_asegurar(self.buf, total)  # conserva las n0 filas propias
-            d = desplazamientos(cuentas)
-            c10 = cuentas * REUNIR_COLUMNAS
-            buf = self.buf
-            recibir = [
-                [filas, (c10, desplazamientos(c10)), MPI.DOUBLE],
-                [buf.perm[:total], (cuentas, d), MPI.INT64_T],
-                [buf.claves[:total], (cuentas, d), MPI.UINT64_T],
-            ]
-            for destino in recibir:
-                self._mpi(comm.Gatherv, MPI.IN_PLACE, destino, root=0)
-            vistas_asignar(ps, buf, total)
-            ps.pos[:] = filas[:, 0:3]
-            ps.v[:] = filas[:, 3:6]
-            ps.acc[:] = filas[:, 6:9]
-            ps.m[:] = filas[:, 9]
+        n = ps.n
+        self.reunir_filas = reunir_en_0(
+            self.reunir_filas, self.comm, self._mpi, ps, self.buf, self.n_total
+        )
+        if self.rank == 0:
             self.n0 = n
-        else:
-            for origen in (filas[:n], ps.perm, ps.claves):
-                self._mpi(comm.Gatherv, origen, None, root=0)
         self.reunido = True
 
     def ordenar(self, ps):
@@ -200,8 +156,14 @@ class MotorMPI:
         caja = self._caja_global(ps)
         self._ordenar_local(ps, caja)
         if self.size > 1:
-            intercambiar(self.intercambio, self.comm, self._mpi, ps, self.buf, self.n_total)
+            recibe = intercambiar(
+                self.intercambio, self.comm, self._mpi, ps, self.buf, self.n_total
+            )
             self._ordenar_local(ps, caja)  # mezcla los tramos recibidos
+            if self.bytes is not None:
+                self.bytes.sumar_migracion(recibe)
+        if self.bytes is not None:
+            self.bytes.n_local = ps.n
         ps.caja = caja
 
     def construir_arbol(self, ps, arbol):
@@ -231,6 +193,8 @@ class MotorMPI:
                 desde += envia[r]
         recibe = np.empty(self.size, dtype=np.int64)
         self._mpi(self.comm.Alltoall, envia, recibe)
+        if self.bytes is not None:
+            self.bytes.sumar_let(recibe, self.n_nodos)
 
         k = int(recibe.sum())
         self.recibo_let = crecer(self.recibo_let, k, False)
@@ -263,5 +227,9 @@ class MotorMPI:
         drift(ps.pos, ps.v, dt, 0, ps.n)
 
     def cerrar(self):
-        """Libera los buffers. Nunca se comunica (ver «Salida con error»)."""
+        """Con --medir-bytes, imprime la línea de este proceso (con flush). Libera los
+        buffers. Nunca se comunica (ver «Salida con error»)."""
+        if self.bytes is not None:
+            print(self.bytes.linea(), file=sys.stderr, flush=True)
+            self.bytes = None
         self._liberar()

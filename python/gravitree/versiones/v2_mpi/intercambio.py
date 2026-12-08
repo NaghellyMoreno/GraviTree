@@ -31,7 +31,9 @@ class Intercambio:
 def intercambiar(inter, comm, mpi, ps, buf, n_total):
     """Partición exacta por conteo de las claves locales (ya ordenadas) y Alltoallv de
     pos, v, m y perm. Deja en ps las vistas [:n_nuevo] de buf con lo recibido, en el
-    orden de llegada (todavía sin ordenar). Las claves no viajan: se recalculan."""
+    orden de llegada (todavía sin ordenar). Las claves no viajan: se recalculan.
+
+    Devuelve recibe: recibe[q] = partículas recibidas de q (para --medir-bytes)."""
     rank, size = comm.Get_rank(), comm.Get_size()
 
     def contar_global(candidatos):
@@ -75,3 +77,4 @@ def intercambiar(inter, comm, mpi, ps, buf, n_total):
     ps.v[:] = recibo[:, 3:6]
     ps.m[:] = recibo[:, 6]
     ps.perm[:] = recibo_perm
+    return recibe

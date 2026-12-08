@@ -455,6 +455,8 @@ v2 reparte las partículas por tramos de la curva Morton: cada proceso de MPI ti
 - `particion.py`: la bisección de los separadores.
 - `intercambio.py`: la partición y el `Alltoallv` de `ordenar` (sale de `motor.py` para que cada módulo quede corto).
 - `esencial_local.py`: el empaque de la LET y el árbol combinado, sin MPI (E7c los compara bit a bit con la simulación de E7).
+- `reunion.py`: el `reunir` al 0 (sale de `motor.py`, como el intercambio; el indicador `reunido` y la vuelta a `[:n0]` siguen en el motor).
+- `opciones.py`: la validación de `-p`, `--particion` y `--medir-bytes`, y los contadores de `--medir-bytes`, sin MPI.
 - `calentar.py`: compila la caché de Numba con un solo proceso.
 - `__main__.py`: `python -m mpi4py -m gravitree.versiones.v2_mpi`, o `build/py/gravitree_mpi` con `make py`.
 
@@ -507,6 +509,7 @@ Todo lo de MPI vive ahí: el dominio no importa MPI y `aplicacion` no nombra ver
     - `bytes_let`: los bytes que recibe en los `Alltoallv` de la LET;
     - `bytes_migracion`: los que recibe en los `Alltoallv` de `ordenar`;
     - `bytes_arboles_remotos`: lo que costaría recibir los árboles locales de los demás, Σ_{q ≠ r} `n_nodos_q` × 72 B, con el `n_nodos` del **árbol local** de cada proceso (el que devuelve `construir_arbol`, no el combinado), que llega en el `Allgather` de las cajas.
+  - Solo cuenta lo recibido de **otros** procesos: lo propio no viaja. `razon` se imprime con `%.17g`, como la `fraccion` de `--medir-reserva`, y es 0 si no hay árboles remotos (p = 1).
   - Al cerrar, cada proceso imprime su línea (formato en «Parámetros propios»), y la prueba las ordena.
 - **j. `-p` y ejecución.**
   - Si `-p` no coincide con el tamaño del comunicador, código 2.
