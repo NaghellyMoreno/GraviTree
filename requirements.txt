@@ -1,0 +1,7 @@
+# environment.yml es la fuente principal; este archivo fija las versiones del entorno gravitree.
+numpy==2.5.5
+numba==0.68.1
+llvmlite==0.50.0
+
+# MPI (v2): mpi4py se instala con pip contra el MPI del sistema (ver README).
+mpi4py==4.1.2
