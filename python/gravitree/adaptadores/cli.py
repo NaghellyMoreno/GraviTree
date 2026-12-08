@@ -169,6 +169,8 @@ class SalidasArchivo:
 
     def __init__(self, par, version, n):
         self.ruta_acc = par.dump_acc
+        self.ruta_energia = par.energy
+        self.ruta_tiempos = par.timing
         self.energia = ArchivoCsv()
         self.tiempos = ArchivoCsv()
         self.version = version
@@ -199,13 +201,31 @@ class SalidasArchivo:
             segundos,
         )
 
+    def conectar_sin_escribir(self):
+        """Conecta las salidas pedidas a _no_escribir: no abre ni crea ningún archivo."""
+        if self.ruta_acc is not None:
+            self.guardar_acc = _no_escribir
+        if self.ruta_energia is not None:
+            self.escribir_energia = _no_escribir
+        if self.ruta_tiempos is not None:
+            self.escribir_tiempo = _no_escribir
 
-def main_gravitree(motor, argv):
+
+def _no_escribir(*_):
+    """Una salida pedida que este proceso no escribe: no hace nada y devuelve 0."""
+    return 0
+
+
+def main_gravitree(motor, argv, escribe=True):
     """El programa completo, común a todas las versiones: cli_leer → leer_particulas →
     abre los CSV pedidos → simulacion_ejecutar con el Motor → cierra todo.
 
     Cada versión tiene un punto de entrada de una línea que la llama con su Motor.
     Devuelve MAIN_OK, MAIN_ERR_EJECUCION o MAIN_ERR_PARAMETROS.
+
+    Con escribe=False no se crea ningún archivo, pero las salidas pedidas quedan
+    conectadas (devuelven 0 sin hacer nada): así simulacion llama a reunir en los mismos
+    momentos que en el proceso que escribe. En MPI, escribe es rank == 0.
     """
     par = cli_leer(argv)
     if par is None:
@@ -218,10 +238,12 @@ def main_gravitree(motor, argv):
     sal = SalidasArchivo(par, motor.nombre, ps.n)
     r = 0
     try:
-        if par.energy is not None:
+        if not escribe:
+            sal.conectar_sin_escribir()
+        elif par.energy is not None:
             r = energia_abrir(sal.energia, par.energy)
             sal.escribir_energia = sal._escribir_energia
-        if r == 0 and par.timing is not None:
+        if r == 0 and escribe and par.timing is not None:
             r = tiempos_abrir(sal.tiempos, par.timing)
             sal.escribir_tiempo = sal._escribir_tiempo
         if r == 0:
