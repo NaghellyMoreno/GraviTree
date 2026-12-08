@@ -44,6 +44,22 @@ typedef struct {
 /* Se define en arbol.h; aquí solo se declara para poder usar punteros. */
 typedef struct Arbol Arbol;
 
+/* ---- particulas.c ---- */
+
+/*
+ * Llena el struct de quien llama: ps->n = n y un arreglo de n elementos,
+ * en cero, para x, y, z, vx, vy, vz, ax, ay, az, m, claves y perm. perm no
+ * se llena (quien lee el archivo pone la identidad). Requiere n >= 1;
+ * sin memoria, aborta. Solo reserva: no hace E/S.
+ */
+void particulas_reservar(Particulas *ps, int n);
+
+/*
+ * Libera los arreglos, no el struct, y deja ps en cero. Se puede llamar
+ * dos veces o sobre un struct en cero.
+ */
+void particulas_destruir(Particulas *ps);
+
 /* ---- caja.c ---- */
 
 /*
