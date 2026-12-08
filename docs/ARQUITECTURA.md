@@ -29,7 +29,7 @@ gravitree/
 ├── assets/marca/                    logo y paleta (única fuente)
 ├── docs/                            ALGORITMO.md  ARQUITECTURA.md  PROMPTS.md  informe/
 ├── python/gravitree/
-│   ├── dominio/                     particulas.py  caja.py  morton.py  orden.py  scan.py  prefijas.py  arbol.py  fuerzas.py  energia.py  integrador.py
+│   ├── dominio/                     particulas.py  caja.py  morton.py  orden.py  scan.py  prefijas.py  arbol.py  fuerzas.py  esencial.py  energia.py  integrador.py
 │   ├── aplicacion/                  simulacion.py  verificacion.py  medicion.py  motor.py (puerto)
 │   ├── adaptadores/                 io_texto.py  tiempos_csv.py  cli.py
 │   └── versiones/                   secuencial.py  v1_multiprocessing/  v2_mpi/
@@ -39,10 +39,11 @@ gravitree/
 │   ├── src/aplicacion/              parametros.c  simulacion.c  medicion.c
 │   ├── src/adaptadores/             io.c  tiempos_csv.c  cli.c
 │   ├── src/versiones/               secuencial.c  main_secuencial.c  v3_openmp.c  v4_pthreads.c  barrera.c
+│   ├── herramientas/                imprimir_claves.c (make claves)  contar_arbol.c (make contar): imprimen datos de C para las pruebas de Python; no son pruebas
 │   └── tests/                       test_dominio.c  test_parametros.c  test_prefijas.c  test_arbol.c  test_fuerzas.c  test_esencial.c  test_integrador.c  test_energia.c  test_io.c  test_medicion.c  test_versiones.c  test_simulacion.c  test_cli.c  apoyo/ (generadores y estadística, comunes a las pruebas)
 ├── cuda/                            v5: gravitree.cu + GraviTree_CUDA.ipynb (Colab)
 ├── tools/                           genera.py  verifica.py  graficas.py
-├── tests/                           golden/  python/ (pytest por capa)
+├── tests/                           golden/  python/ (pytest por capa; apoyo.py: generadores y estadística, como c/tests/apoyo/)
 ├── web/                             index.html  resultados.html
 ├── resultados/                      un CSV por versión y equipo
 └── data/                            condiciones iniciales grandes (fuera de git)
