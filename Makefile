@@ -1,5 +1,5 @@
 # GraviTree · Makefile
-# Objetivos: make test | make secuencial | make openmp | make claves | make contar | make bench | make web | make clean
+# Objetivos: make test | make test-v4 | make tsan-v4 | make secuencial | make openmp | make pthreads | make claves | make contar | make bench | make web | make clean
 SISTEMA := $(shell uname -s)
 
 # make ya define CC=cc; solo se cambia si nadie lo pasó desde afuera.
@@ -42,9 +42,15 @@ OMPFLAGS := -fopenmp
 OPENMP := $(BUILD)/omp/gravitree_openmp
 # v4 pthreads: se compila con $(CC) -pthread, con su propia copia del dominio.
 FUENTES_V4 := c/src/versiones/v4_pthreads.c c/src/versiones/barrera.c c/src/versiones/cola.c
+# barrera.h y cola.h son privados de v4: viven junto a sus .c, no en c/include.
+ENCABEZADOS_V4 := $(wildcard c/src/versiones/*.h)
 PTHFLAGS := -pthread
+PTHREADS := $(BUILD)/pthreads/gravitree_pthreads
+# tsan-v4: ThreadSanitizer, con -g para que los avisos digan la línea.
+TSANFLAGS := -fsanitize=thread -g -O1
+TSAN_V4 := $(BUILD)/pthreads-tsan/gravitree_pthreads
 
-.PHONY: test test-c compilar-c test-v3 test-v4 test-python secuencial openmp claves contar bench web clean
+.PHONY: test test-c compilar-c test-v3 test-v4 tsan-v4 test-python secuencial openmp pthreads claves contar bench web clean
 test: test-c test-v3 test-v4 test-python
 
 # Regla: no se mezclan .o de compiladores distintos. Cada compilador tiene
@@ -105,14 +111,37 @@ test-v3: $(OPENMP)
 		./$$bin; \
 	done
 
-# Pruebas de v4 con $(CC) -pthread, sin -DNDEBUG, en $(BUILD)/pthreads-test.
-test-v4:
+# Ejecutable de v4 pthreads: como el secuencial, pero todo (dominio incluido)
+# se compila con $(CC) -pthread y queda en su propia carpeta, $(BUILD)/pthreads.
+pthreads: $(PTHREADS)
+
+$(PTHREADS): $(FUENTES_C) $(FUENTES_V4) c/src/versiones/main_pthreads.c $(ENCABEZADOS) $(ENCABEZADOS_V4)
+	@mkdir -p $(BUILD)/pthreads
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(PTHFLAGS) $(MEDIR) $(filter %.c,$^) -o $@ $(LDLIBS)
+
+# Pruebas de v4 contra el Motor secuencial, con $(CC) -pthread y sin
+# -DNDEBUG, en $(BUILD)/pthreads-test. P6 corre el ejecutable: va antes.
+test-v4: $(PTHREADS)
 	@mkdir -p $(BUILD)/pthreads-test
 	@set -e; for t in $(PRUEBAS_V4); do \
 		bin=$(BUILD)/pthreads-test/$$(basename $$t .c); \
 		echo "CC $$t"; \
 		$(CC) $(CPPFLAGS) $(CFLAGS) $(PTHFLAGS) $$t $(APOYO_C) $(FUENTES_C) $(VERSIONES_C) $(FUENTES_V4) -o $$bin $(LDLIBS); \
 		./$$bin; \
+	done
+
+# Las pruebas de v4 y su ejecutable con ThreadSanitizer, en
+# $(BUILD)/pthreads-tsan (no es parte de make test: tarda más). P6 corre el
+# ejecutable con TSan (BINARIO_V4). Con el primer aviso el proceso termina
+# con código 66 y la prueba falla.
+tsan-v4:
+	@mkdir -p $(BUILD)/pthreads-tsan
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(TSANFLAGS) $(PTHFLAGS) $(FUENTES_C) $(FUENTES_V4) c/src/versiones/main_pthreads.c -o $(TSAN_V4) $(LDLIBS)
+	@set -e; for t in $(PRUEBAS_V4); do \
+		bin=$(BUILD)/pthreads-tsan/$$(basename $$t .c); \
+		echo "CC (tsan) $$t"; \
+		$(CC) $(CPPFLAGS) $(CFLAGS) $(TSANFLAGS) $(PTHFLAGS) -DBINARIO_V4='"$(TSAN_V4)"' $$t $(APOYO_C) $(FUENTES_C) $(VERSIONES_C) $(FUENTES_V4) -o $$bin $(LDLIBS); \
+		TSAN_OPTIONS="halt_on_error=1 exitcode=66" ./$$bin; \
 	done
 
 test-python:

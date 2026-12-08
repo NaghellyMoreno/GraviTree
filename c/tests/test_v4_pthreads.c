@@ -16,6 +16,9 @@
  *      x, -3 o 2.5 y --medir-reserva con un valor terminan con código 2.
  *  P5. construir_arbol contra arbol_construir: estructura bit a bit, masa y
  *      cm dentro de TOL_SUMAS (bit a bit con p = 1), con crecimiento forzado.
+ *  P6. el ejecutable con --medir-reserva imprime en stderr la línea
+ *      reserva_nivel,…,construccion,…,fraccion,… con la fracción en (0, 1);
+ *      sin la opción no la imprime, y con --medir-reserva 0 termina con 2.
  *
  * Propias de v4:
  *
@@ -437,6 +440,75 @@ static void prueba_arboles(void) {
   particulas_destruir(&uniforme);
 }
 
+/* ---- P6: --medir-reserva en el ejecutable ---- */
+
+/* tsan-v4 la cambia por el ejecutable compilado con -fsanitize=thread. */
+#ifndef BINARIO_V4
+#define BINARIO_V4 "build/pthreads/gravitree_pthreads"
+#endif
+#define RUTA_GOLDEN "tests/golden/ic_2000.txt"
+#define PREFIJO_RESERVA "reserva_nivel,"
+
+/*
+ * Corre el ejecutable con el golden y las opciones `extra`. Lee su stderr
+ * (stdout va a /dev/null), cuenta en *veces las líneas que empiezan con
+ * PREFIJO_RESERVA y guarda la última en `linea` ("" si no hay). Devuelve el
+ * código de salida, o -1 si no se pudo correr.
+ */
+static int correr_v4(const char *extra, char *linea, size_t tam, int *veces) {
+  char orden[512];
+  snprintf(orden, sizeof orden,
+           "%s --input %s --steps 2 -p 2 %s 2>&1 >/dev/null", BINARIO_V4,
+           RUTA_GOLDEN, extra);
+  linea[0] = '\0';
+  *veces = 0;
+  fflush(stdout);
+  FILE *f = popen(orden, "r");
+  if (f == NULL) {
+    return -1;
+  }
+  char buf[512];
+  while (fgets(buf, sizeof buf, f) != NULL) {
+    if (strncmp(buf, PREFIJO_RESERVA, strlen(PREFIJO_RESERVA)) == 0) {
+      snprintf(linea, tam, "%s", buf);
+      (*veces)++;
+    }
+  }
+  int s = pclose(f);
+  return WIFEXITED(s) ? WEXITSTATUS(s) : -1;
+}
+
+static void prueba_medir_reserva(void) {
+  char linea[512];
+  int veces;
+  int codigo = correr_v4("--medir-reserva", linea, sizeof linea, &veces);
+  revisar("P6 --medir-reserva: termina con código 0", codigo == 0);
+  revisar("P6 --medir-reserva: una línea reserva_nivel en stderr", veces == 1);
+
+  double reserva = 0.0, construccion = 0.0, fraccion = 0.0;
+  int leidos = sscanf(linea, "reserva_nivel,%lf,construccion,%lf,fraccion,%lf",
+                      &reserva, &construccion, &fraccion);
+  revisar("P6 formato reserva_nivel,<s>,construccion,<s>,fraccion,<f>",
+          leidos == 3);
+  printf("        reserva %.3e s, construcción %.3e s, fracción %.3f\n",
+         reserva, construccion, fraccion);
+  revisar("P6 reserva > 0 y fracción en (0, 1)",
+          leidos == 3 && reserva > 0.0 && fraccion > 0.0 && fraccion < 1.0);
+  revisar("P6 fracción = reserva / construccion",
+          leidos == 3 && construccion > 0.0 &&
+              fabs(fraccion - reserva / construccion) <= 1e-12);
+
+  codigo = correr_v4("", linea, sizeof linea, &veces);
+  revisar("P6 sin la opción: código 0 y ninguna línea reserva_nivel",
+          codigo == 0 && veces == 0);
+
+  codigo = correr_v4("--medir-reserva 0", linea, sizeof linea, &veces);
+  char texto[128];
+  snprintf(texto, sizeof texto,
+           "P6 --medir-reserva 0: termina con código 2 (dio %d)", codigo);
+  revisar(texto, codigo == 2);
+}
+
 /* ---- T1: barrera ---- */
 
 #define CRUCES 10000
@@ -633,8 +705,30 @@ static int hilos_al_final(int esperado) {
   return n;
 }
 
+static void *no_hace_nada(void *arg) { return arg; }
+
+/*
+ * Cuenta de hilos de base. Antes se crea y se une un hilo: con
+ * -fsanitize=thread, el runtime de TSan arranca su propio hilo en el primer
+ * pthread_create y se queda vivo; así ya está contado en la base. Después se
+ * espera a que la cuenta no cambie en 5 lecturas seguidas.
+ */
+static int hilos_de_base(void) {
+  pthread_t t;
+  pthread_create(&t, NULL, no_hace_nada, NULL);
+  pthread_join(t, NULL);
+  int n = contar_hilos(), iguales_seguidas = 0;
+  for (int k = 0; k < 100 && iguales_seguidas < 5; k++) {
+    usleep(10000);
+    int m = contar_hilos();
+    iguales_seguidas = m == n ? iguales_seguidas + 1 : 0;
+    n = m;
+  }
+  return n;
+}
+
 static void prueba_reiniciar(void) {
-  int base = contar_hilos();
+  int base = hilos_de_base();
   if (base < 0) {
     printf("  --    T3 sin forma de contar hilos en esta plataforma\n");
   }
@@ -681,6 +775,7 @@ int main(void) {
   prueba_paso_completo();
   prueba_iniciar();
   prueba_arboles();
+  prueba_medir_reserva();
   if (fallas > 0) {
     printf("test_v4_pthreads: %d fallas\n", fallas);
     return 1;
