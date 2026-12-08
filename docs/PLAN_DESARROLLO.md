@@ -326,4 +326,21 @@ Medido con N = 2 000 (`resultados/verificacion_openmp.csv` y `verificacion_pthre
 
 **v1:** su matriz (`resultados/verificacion_multiprocessing.csv`, p ∈ {1, 2, 4, 6} y las tres estrategias, con la secuencial de Python como referencia) da 423 filas que pasan, 0 que fallan y 315 informativas, con diferencia 0 frente a la secuencial en todas (detalle en `ALGORITMO.md`, «Plan de paralelización de v1»). La de v2 será su verificación cuando exista.
 
+**v5:** su matriz (`resultados/verificacion_cuda.csv`, en la T4 de Colab: `tools/matriz_verificacion.sh cuda gravitree_cuda -p 1 -f -v "" -v "--no-ordenar"`, con la secuencial de C como referencia) da 60 filas que pasan, 0 que fallan y 84 informativas. `--no-ordenar` da los mismos valores que sin la opción en todas las filas. Frente a la secuencial, ninguna partícula pasa de 10⁻⁵ y el p99 queda al menos 64 veces por debajo del límite; las interacciones de cada partícula son iguales a las de C en las tres distribuciones con los cuatro θ (pruebas de v5, con el mismo árbol). Valores sin opciones:
+
+| Distribución | θ | p99 | Máximo | Partículas > 10⁻⁵ | Energía |
+| --- | --- | --- | --- | --- | --- |
+| Uniforme | 0 | 1,2·10⁻⁷ | 3,2·10⁻⁷ | 0 | 1,0·10⁻⁹ |
+| Uniforme | 0,3 | 1,2·10⁻⁷ | 3,5·10⁻⁷ | 0 | 5,8·10⁻¹⁰ |
+| Uniforme | 0,5 | 1,3·10⁻⁷ | 3,5·10⁻⁷ | 0 | 4,3·10⁻¹⁰ |
+| Uniforme | 0,7 | 1,5·10⁻⁷ | 5,1·10⁻⁷ | 0 | 7,9·10⁻¹¹ |
+| Cúmulos | 0 | 8,9·10⁻⁸ | 1,5·10⁻⁷ | 0 | 6,2·10⁻⁸ |
+| Cúmulos | 0,3 | 8,6·10⁻⁸ | 3,2·10⁻⁷ | 0 | 4,2·10⁻⁸ |
+| Cúmulos | 0,5 | 8,5·10⁻⁸ | 3,3·10⁻⁷ | 0 | 3,6·10⁻⁸ |
+| Cúmulos | 0,7 | 1,1·10⁻⁷ | 4,9·10⁻⁷ | 0 | 4,5·10⁻⁸ |
+| Concentrado | 0 | 7,7·10⁻⁸ | 1,0·10⁻⁷ | 0 | 6,1·10⁻⁸ |
+| Concentrado | 0,3 | 6,8·10⁻⁸ | 9,4·10⁻⁸ | 0 | 3,5·10⁻⁸ |
+| Concentrado | 0,5 | 7,2·10⁻⁸ | 1,3·10⁻⁷ | 0 | 4,6·10⁻⁸ |
+| Concentrado | 0,7 | 8,6·10⁻⁸ | 1,7·10⁻⁷ | 0 | 4,3·10⁻⁸ |
+
 **Dominio en C frente a dominio en Python:** coincidencia casi a precisión de máquina.
