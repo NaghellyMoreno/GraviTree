@@ -28,7 +28,7 @@ En Plummer se descarta el 1 % exterior de la masa. El archivo golden es `tests/g
 | --- | --- | --- |
 | `--input` | obligatorio | archivo de condiciones iniciales |
 | `--steps` | 100 | pasos de tiempo |
-| `--dt` | 0.001 | paso de tiempo |
+| `--dt` | 0.001 | paso de tiempo; debe cumplir dt ≤ ¼·√(ε³/(G·M)) (ver «Verificación»), y el valor por defecto solo sirve para distribuciones poco densas como el golden |
 | `--eps` | 0.01 | suavizado ε |
 | `--theta` | 0.5 | criterio de apertura; 0 = suma directa |
 | `-p` | 1 | procesos o hilos (en MPI lo da `mpirun -n`) |
@@ -71,9 +71,12 @@ python tools/verifica.py --input IC --acc ACC.bin --eps 0.01 --theta 0.5 [--ener
 
 - Referencia: suma directa O(N²) en NumPy con el núcleo de `fuerzas` (salta `j == i` y no suma si `|d|² + ε² = 0`), por bloques de filas de a lo sumo 64 MiB. Con N = 2000 tarda 0,3 s; con N = 20 000, unos 20 s.
 - Error relativo por partícula `|a − a_ref| / |a_ref|`; reporta la mediana, el percentil 99 y el máximo.
-- Umbrales (`PLAN_DESARROLLO.md`, sección 8): con θ = 0, máximo < 10⁻¹⁰ (< 10⁻⁵ con `--float`, para CUDA); con θ > 0, mediana < 10⁻². Con `--energy`, `max_t |E_t − E_0| / |E_0| < 10⁻³` sobre la columna `total`.
+- Umbrales (`PLAN_DESARROLLO.md`, sección 8, con su porqué): con θ = 0, máximo < 10⁻¹⁰ (< 10⁻⁵ con `--float`, para CUDA). Con θ > 0, la mediana tiene un límite según θ, porque el error aceptable crece con θ: < 10⁻² hasta θ = 0,5, < 2·10⁻² hasta 0,7 y < 5·10⁻² hasta 1; con θ > 1 es informativa. El límite que se aplica sale impreso en la fila de la mediana. Con `--energy`, `max_t |E_t − E_0| / |E_0| < 10⁻³` sobre la columna `total`.
+- **Paso de tiempo.** dt ≤ ¼·√(ε³/(G·M)), con M la masa total: √(ε³/(G·M)) es la escala de tiempo de un encuentro suavizado. Con G = M = 1 y ε = 0,01, dt ≤ 2,5·10⁻⁴. El dt por defecto (10⁻³) es 4 veces ese límite y solo sirve para distribuciones poco densas como el golden. La regla vale también para la distribución de la demostración.
+- **Cuándo la energía es un criterio.** (a) En el golden con θ = 0,5 y los valores por defecto. (b) En cualquier distribución con θ = 0 y dt según la regla, con el mismo tiempo total (0,1: 400 pasos de 2,5·10⁻⁴). (c) Con θ > 0 en distribuciones densas es informativa, porque mide el error de `potencial_bh`, que cambia al moverse las partículas y no baja con dt. Ahí una versión paralela se verifica coincidiendo con la secuencial: bit a bit con θ = 0 y dentro de TOL_SUMAS = 10⁻¹² con θ > 0.
 - Código de salida: 0 si todo pasa, 1 si algo falla y 2 si un archivo no sirve (por ejemplo, un `--dump-acc` que no mide N·3·8 bytes: el mensaje dice cuántos esperaba y cuántos encontró).
-- Pruebas: `tests/python/test_verifica.py` (V1 a V7).
+- Pruebas: `tests/python/test_verifica.py` (V1 a V13; V8 a V12, una por fila de la tabla de límites, y V13, los bordes de cada tramo).
+- **Matriz de la fase 5: `tools/matriz_verificacion.sh VERSION BINARIO [-p "1 2 4 6 12"] [-v "OPCIONES"]… [-r REF]`.** Corre una versión con las tres distribuciones (N = 2000, semilla 42), θ ∈ {0; 0,3; 0,5; 0,7}, los p de `-p` y cada variante de `-v` (por ejemplo `-v "--schedule static" -v "--schedule dynamic"` en v3). Aplica los criterios anteriores (θ = 0 con dt según la regla) y, si la versión no es la referencia (por defecto la secuencial), la compara con ella. Escribe `resultados/verificacion_VERSION.csv` (`version,distribucion,theta,p,variante,dt,pasos,criterio,valor,limite,resultado`, con resultado `pasa`, `falla` o `informativo`) y termina con código 1 si alguna fila falla.
 
 **Comportamiento.** Leapfrog *kick–drift–kick*. Las aceleraciones del paso 0 se calculan antes del primer *kick*. La caja raíz se ajusta a los datos en cada paso, no al cubo unitario.
 

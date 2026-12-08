@@ -197,7 +197,7 @@ Cada fase termina con un criterio de salida verificable y una etiqueta en git. L
 - Ejecución con las distribuciones de dos cúmulos y volumen concentrado, observando el balance de carga con un monitor del sistema.
 - Prueba completa sin conexión a internet en los equipos de presentación.
 
-**Criterio de salida:** todas las versiones correctas en las tres distribuciones.
+**Criterio de salida:** todas las versiones correctas en las tres distribuciones, con los criterios de la sección 8 (`tools/matriz_verificacion.sh` sin filas que fallen).
 
 ### Fase 6 · Medición y análisis
 
@@ -241,13 +241,48 @@ La verificación de correctitud nunca se considera extensión.
 | `fuerzas` | Suma directa | Σ mᵢaᵢ ≈ 0 (tercera ley de Newton) |
 | `integrador` | Órbita circular de dos cuerpos | Vuelve cerca del inicio con energía casi constante |
 
-**Verificación de versiones** con `tools/verifica.py`: mediana y percentil 99 del error relativo de las aceleraciones frente a la suma directa, y deriva de energía en 100 pasos.
+**Verificación de versiones** con `tools/verifica.py` (una corrida) y `tools/matriz_verificacion.sh` (fase 5: distribución × θ × p para una versión, con resumen en `resultados/verificacion_<version>.csv`). Los criterios se fijaron con la matriz de la fase 5 (registro en `resultados/f5_matriz_v3/`). Esa matriz mostró que los umbrales iniciales, pensados para el golden uniforme, fallaban también en la versión secuencial: no medían un error de las versiones, sino la aproximación de Barnes-Hut y el paso de tiempo.
 
-| Comprobación | Umbral inicial |
+**1. Aceleraciones** del paso 0 frente a la suma directa. El enunciado pide un error «aceptable para el θ elegido»: con θ más grande se aceptan celdas más cercanas y el error de la aproximación crece, así que cada θ tiene su límite.
+
+| θ | Criterio |
 | --- | --- |
-| θ = 0 | Error < 10⁻¹⁰ (10⁻⁵ en CUDA por usar `float`) |
-| θ = 0,5 | Mediana < 10⁻² |
-| Energía, N = 2 000, 100 pasos | \|ΔE/E₀\| < 10⁻³ |
-| Dominio en C frente a dominio en Python | Coincidencia casi a precisión de máquina |
+| θ = 0 | Error máximo < 10⁻¹⁰ (10⁻⁵ en CUDA por usar `float`) |
+| 0 < θ ≤ 0,5 | Mediana < 10⁻² |
+| 0,5 < θ ≤ 0,7 | Mediana < 2·10⁻² |
+| 0,7 < θ ≤ 1 | Mediana < 5·10⁻² |
+| θ > 1 | Mediana informativa |
 
-Los umbrales se ajustan con las primeras mediciones y quedan documentados en el informe.
+Cada límite deja al menos 1,5× de margen sobre la mediana de la versión secuencial con N = 2 000 en las tres distribuciones:
+
+| θ | Uniforme (golden) | Cúmulos | Concentrado | Límite | Margen mínimo |
+| --- | --- | --- | --- | --- | --- |
+| 0,3 | 9,3·10⁻⁴ | 9,1·10⁻⁴ | 6,6·10⁻⁴ | 10⁻² | 10,7× |
+| 0,5 | 3,9·10⁻³ | 3,6·10⁻³ | 2,6·10⁻³ | 10⁻² | 2,6× |
+| 0,7 | 1,005·10⁻² | 8,0·10⁻³ | 6,2·10⁻³ | 2·10⁻² | 1,99× |
+| 1 | 2,6·10⁻² | 1,9·10⁻² | 1,6·10⁻² | 5·10⁻² | 1,94× |
+
+**2. Paso de tiempo:** dt ≤ ¼·√(ε³/(G·M)), con M la masa total. √(ε³/(G·M)) es la escala de tiempo de un encuentro suavizado: una partícula a distancia ε de la masa M tiene aceleración G·M/ε² y recorre ε en ese tiempo. El ¼ da varios pasos por encuentro. Con G = M = 1 y ε = 0,01, dt ≤ 2,5·10⁻⁴. El dt por defecto (10⁻³) es la escala del encuentro misma, 4 veces el límite: sirve para distribuciones poco densas como el golden, donde casi no hay pares a distancia ε, pero no para cúmulos ni concentrado. La regla vale también para la distribución de la demostración. Con θ = 0, la deriva de energía baja unas 4 veces cada vez que dt se reduce a la mitad (leapfrog de orden 2; tiempo total 0,1):
+
+| Distribución | dt = 10⁻³ | 5·10⁻⁴ | 2,5·10⁻⁴ | 1,25·10⁻⁴ |
+| --- | --- | --- | --- | --- |
+| Cúmulos | 8,4·10⁻⁴ | 2,1·10⁻⁴ | 5,4·10⁻⁵ | 1,3·10⁻⁵ |
+| Concentrado | 5,0·10⁻³ | 1,4·10⁻³ | 3,4·10⁻⁴ | 8,6·10⁻⁵ |
+
+**3. Energía**, max_t |E_t − E₀| / |E₀| < 10⁻³:
+
+- **a.** En el golden uniforme con θ = 0,5 y los valores por defecto (100 pasos, dt = 10⁻³).
+- **b.** En cualquier distribución con θ = 0 y dt según la regla, con el mismo tiempo total 0,1: 400 pasos de 2,5·10⁻⁴.
+- **c.** Con θ > 0 en distribuciones densas, la energía es informativa. Con θ > 0 la energía potencial se calcula con el árbol (`potencial_bh`, con el mismo θ), y su error de aproximación cambia al moverse las partículas. Por eso la deriva mide el error de `potencial_bh` y no baja al reducir dt: en concentrado con θ = 0,5 da 3,6·10⁻³, 4,3·10⁻³ y 4,9·10⁻³ con dt = 10⁻³, 5·10⁻⁴ y 2,5·10⁻⁴. En esos casos, una versión paralela se verifica coincidiendo con la secuencial: con θ = 0, bit a bit; con θ > 0, dentro de TOL_SUMAS = 10⁻¹² (max |a − b| / max |b| por columna de las aceleraciones del paso 0, y max_t |E_t − E_sec,t| / |E_sec,0| para la energía). La diferencia viene solo del orden de las sumas del centro de masa: con p = 1 es 0, y con p > 1 se midió hasta 7,5·10⁻¹³.
+
+Tabla para el informe (versión secuencial, N = 2 000, 100 pasos, dt = 10⁻³): deriva de energía con θ > 0, que muestra cómo crece el error de `potencial_bh` con θ y con la densidad.
+
+| θ | Uniforme | Cúmulos | Concentrado |
+| --- | --- | --- | --- |
+| 0,3 | 3,1·10⁻⁶ | 4,4·10⁻⁴ | 3,5·10⁻³ |
+| 0,5 | 6,8·10⁻⁶ | 1,7·10⁻³ | 3,6·10⁻³ |
+| 0,7 | 2,9·10⁻⁵ | 4,2·10⁻³ | 6,9·10⁻³ |
+
+Las filas están en `resultados/verificacion_secuencial.csv` (`criterio = energia`, `resultado = informativo`).
+
+**Dominio en C frente a dominio en Python:** coincidencia casi a precisión de máquina.
