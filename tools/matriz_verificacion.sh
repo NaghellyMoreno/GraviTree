@@ -5,7 +5,7 @@
 # Uso, desde cualquier carpeta (las rutas son relativas a la raíz del repositorio) y con
 # el entorno conda activo:
 #
-#   tools/matriz_verificacion.sh VERSION BINARIO [-p "1 2 4 6 12"] [-v "OPCIONES"]... [-r REF]
+#   tools/matriz_verificacion.sh VERSION BINARIO [-p "1 2 4 6 12"] [-v "OPCIONES"]... [-r REF] [-f]
 #
 #   VERSION  nombre del resumen: resultados/verificacion_VERSION.csv
 #   BINARIO  ejecutable de la versión, p. ej. build/omp/gravitree_openmp
@@ -15,6 +15,8 @@
 #            hay una sola variante, sin opciones.
 #   -r       binario de referencia (por defecto build/cc/gravitree_secuencial). Si
 #            BINARIO es la referencia, no se compara con ella.
+#   -f       tolerancia de float, para CUDA (precisión mixta): verifica.py --float y la
+#            comparación con la referencia por p99 < 1e-5 (ver Criterios).
 #
 # Entradas, con N = 2000 y semilla 42: uniforme es el golden (tests/golden/ic_2000.txt);
 # cumulos y concentrado los genera tools/genera.py en una carpeta temporal.
@@ -38,6 +40,9 @@
 #        max |E_t − E_ref,t| / |E_ref,0|, son informativos: una diferencia de 1e-13 en
 #        un centro de masa puede cambiar la decisión de una celda justo en el borde de
 #        lado² < θ²·r², y esa partícula difiere en el orden del error de Barnes-Hut.
+#      - con -f (CUDA), en todos los casos: p99 < 1e-5, la tolerancia de float. El
+#        núcleo de fuerzas en precisión mixta no puede dar lo mismo bit a bit; las
+#        interacciones iguales a las de C las comprueban las pruebas de v5.
 #
 # Columnas del CSV: version,distribucion,theta,p,variante,dt,pasos,criterio,valor,
 # limite,resultado. Código de salida: 0 si ninguna fila falla, 1 si alguna falla.
@@ -46,7 +51,7 @@ set -u
 cd "$(dirname "$0")/.." || exit 2
 
 if [ $# -lt 2 ]; then
-  sed -n '5,18s/^# \{0,1\}//p' "$0" >&2
+  sed -n '5,20s/^# \{0,1\}//p' "$0" >&2
   exit 2
 fi
 VERSION=$1
@@ -55,11 +60,13 @@ shift 2
 HILOS="1 2 4 6 12"
 VARIANTES=()
 REF=build/cc/gravitree_secuencial
-while getopts "p:v:r:" opcion; do
+FLOAT=0
+while getopts "p:v:r:f" opcion; do
   case $opcion in
     p) HILOS=$OPTARG ;;
     v) VARIANTES+=("$OPTARG") ;;
     r) REF=$OPTARG ;;
+    f) FLOAT=1 ;;
     *) exit 2 ;;
   esac
 done
@@ -76,6 +83,11 @@ PASOS_DEF=100
 DT_DEF=0.001
 T_TOTAL=0.1
 DIF_P99=1e-10
+OPCION_FLOAT=""
+if [ $FLOAT = 1 ]; then
+  DIF_P99=1e-5
+  OPCION_FLOAT=--float
+fi
 UMBRAL_ENERGIA=1e-03
 
 TMP=$(mktemp -d)
@@ -160,8 +172,9 @@ for d in uniforme cumulos concentrado; do
           continue
         fi
         # 1. Aceleraciones, con verifica.py (sin --energy: la energía va aparte).
+        # shellcheck disable=SC2086  # sin -f, OPCION_FLOAT vacía no pasa ningún argumento
         salida=$(python tools/verifica.py --input "$ic" --acc "$TMP/acc.bin" --eps "$EPS" \
-          --theta "$th")
+          --theta "$th" $OPCION_FLOAT)
         if [ "$th" = 0 ]; then nombre=máximo criterio=aceleraciones_maximo
         else nombre=mediana criterio=aceleraciones_mediana; fi
         read -r valor limite resultado < <(echo "$salida" | awk -v n="$nombre" '
@@ -182,7 +195,7 @@ print(f'{v.deriva_energia(v.leer_total(\"$TMP/e.csv\")):.3e}')")
         if [ $COMPARAR = 1 ]; then
           read -r p99 maximo n_mayor dif_e < <(comparar "$TMP/acc.bin" "$TMP/ref.bin" \
             "$TMP/e.csv" "$TMP/ref.csv")
-          if [ "$th" = 0 ] || [ "$p" = 1 ]; then
+          if [ $FLOAT = 0 ] && { [ "$th" = 0 ] || [ "$p" = 1 ]; }; then
             # Bit a bit: el máximo y la diferencia de energía tienen que ser 0.
             if cumple "$maximo" 0 "<="; then r=pasa; else r=falla; fi
             fila igual_referencia_acc "$maximo" 0 $r
