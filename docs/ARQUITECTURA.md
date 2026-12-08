@@ -35,11 +35,11 @@ gravitree/
 │   └── versiones/                   secuencial.py  v1_multiprocessing/  v2_mpi/
 ├── c/
 │   ├── include/gravitree/           dominio.h (también prefijas, scan, esencial, energia e integrador)  arbol.h  motor.h (puerto)  io.h
-│   ├── src/dominio/                 morton.c  orden.c  scan.c  prefijas.c  arbol.c  fuerzas.c  esencial.c  energia.c  integrador.c
-│   ├── src/aplicacion/              simulacion.c  medicion.c
+│   ├── src/dominio/                 caja.c  morton.c  orden.c  scan.c  prefijas.c  arbol.c  fuerzas.c  esencial.c  energia.c  integrador.c
+│   ├── src/aplicacion/              parametros.c  simulacion.c  medicion.c
 │   ├── src/adaptadores/             io.c  tiempos_csv.c  cli.c
 │   ├── src/versiones/               secuencial.c  v3_openmp.c  v4_pthreads.c  barrera.c
-│   └── tests/                       test_dominio.c  test_versiones.c  apoyo/ (generadores y estadística, comunes a las pruebas)
+│   └── tests/                       test_dominio.c  test_parametros.c  test_prefijas.c  test_arbol.c  test_fuerzas.c  test_esencial.c  test_integrador.c  test_energia.c  test_versiones.c (pendiente)  apoyo/ (generadores y estadística, comunes a las pruebas)
 ├── cuda/                            v5: gravitree.cu + GraviTree_CUDA.ipynb (Colab)
 ├── tools/                           genera.py  verifica.py  graficas.py
 ├── tests/                           golden/  python/ (pytest por capa)
