@@ -446,7 +446,7 @@ Speedup con p = 6 en las dos corridas del Mac (la primera, a las 11:09; la de la
 
 ### Plan de paralelización de v2
 
-**Estado:** plan aprobado y sin implementar. Las cifras son estimaciones, salvo las de las comprobaciones del paso 0b (Mac Apple A18 Pro, Open MPI 5.0.11 de Homebrew, mpi4py 4.1.2).
+**Estado:** implementado (rama `feat/v2-mpi`, pasos 1 a 15), con las pruebas MPI0–MPI13, E7c y T4 y la matriz de verificación (`PLAN_DESARROLLO.md`, sección 8). La tabla por fase conserva las estimaciones del plan; lo medido está en «Lo medido», más abajo (Mac Apple A18 Pro, Open MPI 5.0.11 de Homebrew, mpi4py 4.1.2). Falta la medición en el PC2.
 
 v2 reparte las partículas por tramos de la curva Morton: cada proceso de MPI tiene las suyas, construye su árbol local y recibe de los demás **solo la parte de sus árboles que pide θ**, el árbol esencial (LET, de `celdas_para_caja`). No se replica ni el árbol ni las partículas. Archivos en `python/gravitree/versiones/v2_mpi/`:
 
@@ -467,7 +467,7 @@ Todo lo de MPI vive ahí: el dominio no importa MPI y `aplicacion` no nombra ver
 | Fase | Qué calcula cada proceso | Qué se comunica (mpi4py; bytes) | `medicion_sumar(FASE_COMUNICACION)` |
 | --- | --- | --- | --- |
 | `iniciar` | Guarda θ y ε y valida `--particion` y `--medir-bytes`. Toma `size` y `rank` de `COMM_WORLD`, sin `Dup` (decisión n). Si `par.p != size`, sale con código 2 (ver «Salida con error»). Deja `repartido = reunido = False` y los buffers sin reservar | nada (`Barrier` si hay error) | nada |
-| `ordenar` | **1ª vez:** si N < p, sale con código 1. Si no, se queda con las filas `[N·r/p, N·(r+1)/p)` del archivo, copiadas a sus buffers, con `perm` = esas filas. **Siempre:** `caja_ajustada(pos, 0, n)`; la caja global es `caja_raiz` de los 2 puntos extremos globales, igual bit a bit a `caja_raiz` de las N. `claves_morton`, `ordenar_por_clave` y `permutar` en `[0, n)`; la bisección de los separadores; el intercambio; y otra vez `claves_morton`, `ordenar_por_clave` y `permutar` en `[0, n_nuevo)`, que mezcla los tramos recibidos | `Allreduce(MIN)` de 6 float64 (los mínimos y −máximos): 48 B. Bisección: ≤ 63 `Allreduce(SUM)` de p − 1 int64 (≈ 1,5 KB) y un `Allgather` de las cuentas iguales para desempatar. `Alltoall` de cuentas: 32 B. Dos `Alltoallv`: float64 (k, 7) con pos, v y m, e int64 con `perm`, **64 B por partícula que migra**. En el primer paso migra ≈ 75 %: ≈ 2,4 MB enviados y recibidos por proceso (9,6 MB en total). Después, solo las que cruzan un borde (estimado < 1 %, < 32 KB por proceso; a medir) | cada llamada MPI |
+| `ordenar` | **1ª vez:** si N < p, sale con código 1. Si no, se queda con las filas `[N·r/p, N·(r+1)/p)` del archivo, copiadas a sus buffers, con `perm` = esas filas. **Siempre:** `caja_ajustada(pos, 0, n)`; la caja global es `caja_raiz` de los 2 puntos extremos globales, igual bit a bit a `caja_raiz` de las N. `claves_morton`, `ordenar_por_clave` y `permutar` en `[0, n)`; la bisección de los separadores; el intercambio; y otra vez `claves_morton`, `ordenar_por_clave` y `permutar` en `[0, n_nuevo)`, que mezcla los tramos recibidos | `Allreduce(MIN)` de 6 float64 (los mínimos y −máximos): 48 B. Bisección: ≤ 63 `Allreduce(SUM)` de p − 1 int64 (≈ 1,5 KB) y un `Allgather` de las cuentas iguales para desempatar. `Alltoall` de cuentas: 32 B. Dos `Alltoallv`: float64 (k, 7) con pos, v y m, e int64 con `perm`, **64 B por partícula que migra**. En el primer paso migra ≈ 75 %: ≈ 2,4 MB enviados y recibidos por proceso (9,6 MB en total). Después, solo las que cruzan un borde (estimado < 1 %, < 32 KB por proceso; medido: 0 o 1 partícula por proceso y paso, ver «Lo medido») | cada llamada MPI |
 | `construir_arbol` | `arbol_construir` local en `[0, n)`, que se devuelve a `simulacion`. Por cada caja remota, `celdas_para_caja(arbol, caja_r, θ, …)` en dos pasadas, y se empacan las celdas aceptadas como pseudopartículas (cm, masa) y las partículas de las hojas como (pos, m). Con lo recibido, el **árbol combinado**, privado del motor: locales y LET en buffers, con `claves_morton`, `ordenar_por_clave`, `permutar` y `arbol_construir` sobre n + \|LET\| | `Allgather` de 7 float64 por proceso (la caja ajustada y el `n_nodos` del árbol local): 224 B. `Alltoall` de cuentas. `Alltoallv` de la LET, float64 (k, 4), 32 B por pseudopartícula: ≈ 0,34–0,39 × 150 000 ≈ 51 000–58 000, es decir ≈ 1,6–1,9 MB recibidos por proceso (cota de E3 con N = 20 000). Replicar los árboles locales de los demás costaría ≈ 16 MB por proceso | las 3 llamadas |
 | `aceleraciones` | `acc_indices(arbol_combinado, …, locales, 0, n, θ, ε, …)` sobre las posiciones de las locales en el arreglo combinado, y se copian a `ps.acc` | nada | nada |
 | `kick`, `drift` | `kick` y `drift` del dominio en `[0, n)` | nada | nada |
@@ -579,9 +579,48 @@ Todo lo de MPI vive ahí: el dominio no importa MPI y `aplicacion` no nombra ver
   - p > 1: con θ = 0, el máximo contra la suma directa; con θ > 0, la mediana y el p99 contra la suma directa ≤ 1,1 veces los de la referencia;
   - la diferencia de energía con la referencia es informativa.
 
-**Lo que falta medir.**
+  **Resultado:** 114 filas pasan, 0 fallan y 42 son informativas (resumen en `PLAN_DESARROLLO.md`, sección 8). **Mutación** (en un clon, no se subió): un motor en el que los procesos distintos del 0 descartan la LET que les manda el 0 hace que la matriz termine con código 1, con 66 filas que fallan, todas con p > 1: las 36 de `-c esencial` (mediana y p99, en las tres distribuciones, los tres θ > 0 y p ∈ {2, 4}), las 6 de máximo con θ = 0 (error de hasta ≈ 10), 16 de mediana de verifica y 8 de energía. Con p = 1 no cambia nada, porque no hay LET.
 
-- ~~\|LET\|/N_remoto con N = 200 000~~: medido con `tools/medir_let.py` (procesos simulados sin MPI, θ = 0,5; Mac Apple A18 Pro). \|LET_k\|/N_remoto es el tamaño de la LET que recibe el proceso k dividido entre N − n_k, y «combinado/global» es la razón de interacciones por partícula local:
+**Lo medido** (Mac Apple A18 Pro, Open MPI 5.0.11, mpi4py 4.1.2).
+
+- **Bytes de `ordenar` por llamada**, con N = 20 000 uniforme, filas barajadas y `-n 4` (lo que envía y recibe cada proceso):
+
+  | Llamada | Bytes | En el primer `ordenar` | En el segundo (dt = 0,001, v ~ N(0; 0,05)) |
+  | --- | --- | --- | --- |
+  | `Allreduce(MIN)` de la caja | 48 B | 1 vez | 1 vez |
+  | `Allreduce(SUM)` de la bisección | 24 B (p − 1 = 3 int64) | 63 veces | 63 veces |
+  | `Allgather` de las iguales | 24 B enviados, 96 B recibidos | 1 vez | 1 vez |
+  | `Alltoall` de las cuentas | 32 B | 1 vez | 1 vez |
+  | `Alltoallv` (k, 7) de pos, v y m | 280 000 B en total, con lo propio | 208–212 KB de otros procesos | 0–56 B de otros |
+  | `Alltoallv` de `perm` | 40 000 B en total, con lo propio | 29,7–30,3 KB de otros | 0–8 B de otros |
+
+  En el primer paso migra ≈ 75 % (≈ 3750 de 5000 partículas por proceso, 64 B cada una); después, **0 o 1 partícula por proceso y paso**: la estimación de < 1 % era holgada.
+- **`--medir-bytes`** con N = 20 000, `-p 4`, filas barajadas y 3 pasos (4 llamadas a `construir_arbol` y a `ordenar`, contando el paso 0), una línea por proceso (prueba MPI7):
+
+  | Distribución | Proceso | `bytes_let` | `bytes_arboles_remotos` | `razon` | `bytes_migracion` |
+  | --- | --- | --- | --- | --- | --- |
+  | uniforme | 0 | 797 088 | 6 360 048 | 0,125 | 240 768 |
+  | uniforme | 1 | 1 298 272 | 6 354 576 | 0,204 | 244 608 |
+  | uniforme | 2 | 499 584 | 6 339 312 | 0,079 | 240 576 |
+  | uniforme | 3 | 413 568 | 6 351 336 | 0,065 | 242 176 |
+  | Plummer | 0 | 1 144 800 | 6 428 448 | 0,178 | 242 816 |
+  | Plummer | 1 | 1 560 896 | 6 426 000 | 0,243 | 249 728 |
+  | Plummer | 2 | 1 748 640 | 6 420 816 | 0,272 | 245 824 |
+  | Plummer | 3 | 1 919 488 | 6 423 768 | 0,299 | 244 992 |
+
+  - En Plummer, el proceso 3 recibe 1 919 488 / 4 / 32 ≈ 14 996 filas por paso de las 15 000 partículas remotas: \|LET\|/N_remoto ≈ 1,00, como en la tabla de `medir_let.py`.
+  - **`razon` está en bytes y no llega a 1** aunque la LET tenga todas las remotas: una fila de la LET son 32 B y un nodo 72 B, y el árbol local tiene ≈ 1,49 nodos por partícula, así que el máximo es 32 / (72 × 1,49) ≈ 0,30. Recibir la LET cuesta entre 6,5 % y 30 % de lo que costaría replicar los árboles remotos.
+- **Medición indicativa del Mac** (N = 200 000 uniforme, θ = 0,5, pasos 1 a 3, sin `--energy`, una sola corrida; tiempos del proceso 0, en segundos):
+
+  | Versión | `orden` | `construccion` | `recorrido` | `integracion` | `comunicacion` | Total | Speedup |
+  | --- | --- | --- | --- | --- | --- | --- | --- |
+  | Secuencial (Python) | 0,098 | 0,053 | 4,314 | 0,004 | 0 | 4,469 | 1,00 |
+  | v2, p = 1 | 0,065 | 0,054 | 4,238 | 0,004 | 0,006 | 4,367 | 1,02 |
+  | v2, p = 2 | 0,074 | 0,079 | 2,677 | 0,004 | 0,044 | 2,879 | 1,55 |
+  | v2, p = 4 | 0,037 | 0,061 | 1,922 | 0,004 | 0,067 | 2,091 | 2,14 |
+
+  La comunicación es menos del 4 % del paso. El `recorrido` con p = 4 (1,92 s) está lejos del ideal (≈ 1,08 s): desde p = 3 los procesos caen en los núcleos de eficiencia de este Mac. No sirve para el informe: la medición de verdad es la del PC2.
+- **\|LET\|/N_remoto con N = 200 000**: medido con `tools/medir_let.py` (procesos simulados sin MPI, θ = 0,5; Mac Apple A18 Pro). \|LET_k\|/N_remoto es el tamaño de la LET que recibe el proceso k dividido entre N − n_k, y «combinado/global» es la razón de interacciones por partícula local:
 
   | Distribución | p | \|LET\|/N_remoto (promedio; máximo) | n_k + \|LET\| (mín–máx) | combinado/global | `acc_indices` (máx. por proceso) frente a `acc_rango` global / p |
   | --- | --- | --- | --- | --- | --- |
@@ -594,9 +633,11 @@ Todo lo de MPI vive ahí: el dominio no importa MPI y `aplicacion` no nombra ver
 
   - El recorrido no cuesta más que el del árbol global repartido.
   - El costo está en la LET: en Plummer, el proceso del núcleo recibe casi todas las remotas (máximo ≈ 1,00), por la limitación \|LET\|/N_remoto ≤ 1 de una sola caja ajustada (decisión e). Con p = 4 y N = 200 000 eso es ≈ 150 000 × 32 B ≈ 4,8 MB recibidos por ese proceso en cada paso, más que los 1,6–1,9 MB estimados en la tabla por fase con la cota de E3.
-- Cuántas partículas migran por paso después del primero.
-- Las interacciones por partícula local en el árbol combinado frente al árbol global, y si el error cumple el 1,1 (E7).
-- El speedup en el PC2. En este Mac, desde p = 3 los procesos caen en núcleos de eficiencia, y la asignación de procesos a núcleos que hace Open MPI por defecto también puede influir.
+
+**Lo que falta medir.**
+
+- El speedup en el PC2, con N = 200 000 y los pasos 1 a 10. Lo demás del plan ya está medido: la LET con N = 200 000, la migración después del primer paso y las interacciones del árbol combinado (E7, razón 1,0000).
+- En el PC2, la asignación de procesos a núcleos: en este Mac, desde p = 3 los procesos caen en núcleos de eficiencia, y la asignación que hace Open MPI por defecto también puede influir.
 
 ### Plan de paralelización de v3 y v4
 

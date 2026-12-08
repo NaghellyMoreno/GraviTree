@@ -6,6 +6,7 @@
 # el entorno conda activo:
 #
 #   tools/matriz_verificacion.sh VERSION BINARIO [-p "1 2 4 6 12"] [-v "OPCIONES"]... [-r REF]
+#                                [-c esencial]
 #
 #   VERSION  nombre del resumen: resultados/verificacion_VERSION.csv
 #   BINARIO  ejecutable de la versión, p. ej. build/omp/gravitree_openmp
@@ -15,6 +16,9 @@
 #            hay una sola variante, sin opciones.
 #   -r       binario de referencia (por defecto build/cc/gravitree_secuencial). Si
 #            BINARIO es la referencia, no se compara con ella.
+#   -c       criterio de la comparación con la referencia: esencial, para v2 MPI (cada
+#            proceso usa su árbol local y el esencial, no el global). Sin -c, la
+#            comparación de las versiones con árbol global.
 #
 # Entradas, con N = 2000 y semilla 42: uniforme es el golden (tests/golden/ic_2000.txt);
 # cumulos y concentrado los genera tools/genera.py en una carpeta temporal.
@@ -38,6 +42,13 @@
 #        max |E_t − E_ref,t| / |E_ref,0|, son informativos: una diferencia de 1e-13 en
 #        un centro de masa puede cambiar la decisión de una celda justo en el borde de
 #        lado² < θ²·r², y esa partícula difiere en el orden del error de Barnes-Hut.
+#   Con -c esencial (v2), la comparación con la referencia cambia cuando p > 1:
+#      - θ = 0: el criterio es el error máximo contra la suma directa (la fila de
+#        verifica.py, criterio 1); no se exige igualdad con la referencia;
+#      - θ > 0: la mediana y el p99 del error contra la suma directa ≤ 1,1× los de la
+#        referencia (como E2 y E7 del dominio);
+#      - en los dos, la diferencia de energía con la referencia es informativa.
+#     Con p = 1, bit a bit, como sin -c.
 #
 # Columnas del CSV: version,distribucion,theta,p,variante,dt,pasos,criterio,valor,
 # limite,resultado. Código de salida: 0 si ninguna fila falla, 1 si alguna falla.
@@ -46,7 +57,7 @@ set -u
 cd "$(dirname "$0")/.." || exit 2
 
 if [ $# -lt 2 ]; then
-  sed -n '5,18s/^# \{0,1\}//p' "$0" >&2
+  sed -n '5,21s/^# \{0,1\}//p' "$0" >&2
   exit 2
 fi
 VERSION=$1
@@ -55,14 +66,20 @@ shift 2
 HILOS="1 2 4 6 12"
 VARIANTES=()
 REF=build/cc/gravitree_secuencial
-while getopts "p:v:r:" opcion; do
+CRITERIO=global
+while getopts "p:v:r:c:" opcion; do
   case $opcion in
     p) HILOS=$OPTARG ;;
     v) VARIANTES+=("$OPTARG") ;;
     r) REF=$OPTARG ;;
+    c) CRITERIO=$OPTARG ;;
     *) exit 2 ;;
   esac
 done
+case $CRITERIO in
+  global | esencial) ;;
+  *) echo "matriz: -c debe ser esencial: \"$CRITERIO\"" >&2; exit 2 ;;
+esac
 [ ${#VARIANTES[@]} -eq 0 ] && VARIANTES=("")
 for b in "$BIN" "$REF"; do
   [ -x "$b" ] || { echo "matriz: no existe el ejecutable $b (¿make?)" >&2; exit 2; }
@@ -76,6 +93,7 @@ PASOS_DEF=100
 DT_DEF=0.001
 T_TOTAL=0.1
 DIF_P99=1e-10
+FACTOR_ESENCIAL=1.1
 UMBRAL_ENERGIA=1e-03
 
 TMP=$(mktemp -d)
@@ -136,6 +154,31 @@ print(f"{np.percentile(dif, 99):.3e} {np.max(dif):.3e} {np.sum(dif > float(umbra
 EOF
 }
 
+# Comparación de -c esencial. Imprime "mediana p99 mediana_ref p99_ref dif_energia": el
+# error relativo contra la suma directa (verifica.py) de la versión y de la referencia, y
+# max |E_t − E_ref,t| / |E_ref,0| (0 si las energías son iguales bit a bit).
+comparar_esencial() {
+  python - "$1" "$2" "$3" "$4" "$5" "$EPS" <<'EOF'
+import sys
+import numpy as np
+sys.path.insert(0, "tools")
+from verifica import acc_referencia, errores_relativos, leer_acc, leer_entrada
+acc, ref, en, en_ref, ic, eps = sys.argv[1:]
+pos, m = leer_entrada(ic)
+directa = acc_referencia(pos, m, float(eps))
+e = errores_relativos(leer_acc(acc, len(m)), directa)
+e_ref = errores_relativos(leer_acc(ref, len(m)), directa)
+ea = np.loadtxt(en, delimiter=",", skiprows=1, ndmin=2)[:, 3]
+eb = np.loadtxt(en_ref, delimiter=",", skiprows=1, ndmin=2)[:, 3]
+dif_e = np.max(np.abs(ea - eb)) / abs(eb[0]) if ea.shape == eb.shape else float("inf")
+print(f"{np.median(e):.3e} {np.percentile(e, 99):.3e} {np.median(e_ref):.3e} "
+      f"{np.percentile(e_ref, 99):.3e} {0.0 if np.array_equal(ea, eb) else dif_e:.3e}")
+EOF
+}
+
+# Límite de -c esencial: FACTOR_ESENCIAL × el valor de la referencia, con 3 cifras.
+por_factor() { awk -v x="$1" -v f="$FACTOR_ESENCIAL" 'BEGIN { printf "%.3e", f * x }'; }
+
 for d in uniforme cumulos concentrado; do
   ic=$(entrada "$d")
   read -r dt_regla pasos_regla < <(regla_dt "$ic")
@@ -179,7 +222,19 @@ print(f'{v.deriva_energia(v.leer_total(\"$TMP/e.csv\")):.3e}')")
           fila energia "$deriva" "" informativo
         fi
         # Comparación con la referencia.
-        if [ $COMPARAR = 1 ]; then
+        if [ $COMPARAR = 1 ] && [ $CRITERIO = esencial ] && [ "$p" != 1 ]; then
+          read -r med p99 med_ref p99_ref dif_e < <(comparar_esencial "$TMP/acc.bin" \
+            "$TMP/ref.bin" "$TMP/e.csv" "$TMP/ref.csv" "$ic")
+          if [ "$th" != 0 ]; then
+            lim=$(por_factor "$med_ref")
+            if cumple "$med" "$lim" "<="; then r=pasa; else r=falla; fi
+            fila esencial_mediana "$med" "$lim" $r
+            lim=$(por_factor "$p99_ref")
+            if cumple "$p99" "$lim" "<="; then r=pasa; else r=falla; fi
+            fila esencial_p99 "$p99" "$lim" $r
+          fi
+          fila igual_referencia_energia "$dif_e" "" informativo
+        elif [ $COMPARAR = 1 ]; then
           read -r p99 maximo n_mayor dif_e < <(comparar "$TMP/acc.bin" "$TMP/ref.bin" \
             "$TMP/e.csv" "$TMP/ref.csv")
           if [ "$th" = 0 ] || [ "$p" = 1 ]; then

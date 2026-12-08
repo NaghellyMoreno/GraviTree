@@ -312,6 +312,13 @@ Medido con N = 2 000 (`resultados/verificacion_openmp.csv` y `verificacion_pthre
 - **v2 MPI:** cada proceso usa su árbol local y el árbol esencial, no el global, así que la aceptación de celdas no es la misma que en la secuencial. Con θ > 0 se compara como en la prueba E2 del dominio: la mediana y el p99 del error frente a la suma directa tienen que ser ≤ 1,1× los de la secuencial. Con θ = 0, el error máximo frente a la suma directa tiene que ser < 10⁻¹⁰.
 - **v5 CUDA:** con θ = 0, < 10⁻⁵, por usar `float`. Su comparación con la secuencial se fija cuando se mida.
 
-**v1:** su matriz (`resultados/verificacion_multiprocessing.csv`, p ∈ {1, 2, 4, 6} y las tres estrategias, con la secuencial de Python como referencia) da 423 filas que pasan, 0 que fallan y 315 informativas, con diferencia 0 frente a la secuencial en todas (detalle en `ALGORITMO.md`, «Plan de paralelización de v1»). La de v2 será su verificación cuando exista.
+**v1:** su matriz (`resultados/verificacion_multiprocessing.csv`, p ∈ {1, 2, 4, 6} y las tres estrategias, con la secuencial de Python como referencia) da 423 filas que pasan, 0 que fallan y 315 informativas, con diferencia 0 frente a la secuencial en todas (detalle en `ALGORITMO.md`, «Plan de paralelización de v1»).
+
+**v2:** su matriz (`resultados/verificacion_mpi.csv`, `tools/matriz_verificacion.sh mpi build/py/gravitree_mpi -r build/py/gravitree_secuencial -p "1 2 4" -c esencial`, con la secuencial de Python como referencia) da **114 filas que pasan, 0 que fallan y 42 informativas** (≈ 9 min en el Mac):
+
+- **Pasan:** los criterios 1 y 3 de las 36 corridas (9 de máximo con θ = 0, 27 de mediana con θ > 0 y 18 de energía); con p = 1, las 24 comparaciones bit a bit con la referencia (aceleraciones y energía, diferencia 0); con p > 1 y θ > 0, las 18 de mediana y las 18 de p99 de `-c esencial` (≤ 1,1× la referencia). Con p > 1 y θ = 0, el criterio es el máximo de verifica: a lo sumo 1,2·10⁻¹⁴.
+- **Informativas:** las 18 de energía con θ > 0 en cúmulos y concentrado (3c) y las 24 de diferencia de energía con la referencia con p > 1.
+- **Resultado:** con θ > 0, la mediana y el p99 de v2 son los de la referencia en sus 3 cifras, en las tres distribuciones y con p ∈ {2, 4} (la razón con la referencia es 1,0000 ± 10⁻⁴, por el redondeo del límite). La diferencia de energía con la referencia es 0 con θ = 0, ≤ 4·10⁻¹⁴ con θ > 0, salvo cúmulos con θ = 0,5 (2,5·10⁻⁹) y concentrado con θ = 0,7 (2,9·10⁻⁷). No se investigó; la explicación más probable es la del p99: el redondeo distinto del árbol combinado cambia la decisión de alguna celda en el borde durante los 100 pasos.
+- **La matriz detecta un error de v2:** con un motor mutado (en un clon, no se subió) que ignora la LET del proceso 0, la matriz termina con código 1 (detalle en `ALGORITMO.md`, «Plan de paralelización de v2»).
 
 **Dominio en C frente a dominio en Python:** coincidencia casi a precisión de máquina.
