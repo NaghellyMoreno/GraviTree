@@ -24,4 +24,17 @@
  */
 int cli_leer(int argc, char **argv, Parametros *par);
 
+/* Códigos de salida del ejecutable. */
+#define MAIN_OK 0
+#define MAIN_ERR_EJECUCION 1  /* lectura, escritura o simulación */
+#define MAIN_ERR_PARAMETROS 2 /* cli_leer rechazó argv */
+
+/*
+ * El programa completo, común a todas las versiones: cli_leer →
+ * leer_particulas → abre los CSV pedidos → simulacion_ejecutar con el Motor
+ * m → cierra todo y libera. Cada versión tiene un main de una línea que la
+ * llama con su Motor. Devuelve un código MAIN_*.
+ */
+int main_gravitree(const Motor *m, int argc, char **argv);
+
 #endif /* GRAVITREE_CLI_H */

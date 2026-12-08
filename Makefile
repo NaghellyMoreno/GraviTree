@@ -1,5 +1,5 @@
 # GraviTree · Makefile
-# Objetivos: make test | make claves | make bench | make web | make clean
+# Objetivos: make test | make secuencial | make claves | make bench | make web | make clean
 # Funciona igual en macOS, Ubuntu y WSL2.
 
 SISTEMA := $(shell uname -s)
@@ -30,8 +30,12 @@ APOYO_C := $(wildcard c/tests/apoyo/*.c)
 FUENTES_C := $(wildcard c/src/dominio/*.c c/src/aplicacion/*.c c/src/adaptadores/*.c)
 # Versiones que compilan con $(CC) sin banderas extra (OpenMP y pthreads llevan las suyas).
 VERSIONES_C := $(wildcard c/src/versiones/secuencial.c)
+ENCABEZADOS := $(wildcard c/include/gravitree/*.h)
+# Ejecutables: cada versión tiene un main de una línea (main_<versión>.c) y
+# no se enlaza con las pruebas, que tienen su propio main.
+SECUENCIAL := $(BUILD)/cc/gravitree_secuencial
 
-.PHONY: test test-c compilar-c test-python claves bench web clean
+.PHONY: test test-c compilar-c test-python secuencial claves bench web clean
 
 test: test-c test-python
 
@@ -52,7 +56,8 @@ compilar-c:
 		$(CC) $(CPPFLAGS) $(CFLAGS) $(MEDIR) -c $$f -o $(BUILD)/cc/$$(basename $$f .c).o; \
 	done
 
-test-c: compilar-c
+# test_cli corre el ejecutable de punta a punta (S7): se compila antes.
+test-c: compilar-c $(SECUENCIAL)
 ifeq ($(strip $(PRUEBAS_C)),)
 	@echo "test-c: sin pruebas de C todavía"
 else
@@ -64,6 +69,14 @@ else
 		./$$bin; \
 	done
 endif
+
+# Ejecutable secuencial, con las banderas de medición. Se recompila si cambia
+# una fuente o un encabezado; con otras CFLAGS, hacer make clean antes.
+secuencial: $(SECUENCIAL)
+
+$(SECUENCIAL): $(FUENTES_C) $(VERSIONES_C) c/src/versiones/main_secuencial.c $(ENCABEZADOS)
+	@mkdir -p $(BUILD)/cc
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(MEDIR) $(filter %.c,$^) -o $@ $(LDLIBS)
 
 test-python:
 	@$(PYTHON) -m pytest -q tests/python; s=$$?; \

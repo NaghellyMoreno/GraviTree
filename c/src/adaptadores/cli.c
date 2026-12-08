@@ -3,9 +3,13 @@
  *
  * Capa 3 (adaptadores). Reconoce los parámetros comunes del contrato
  * (docs/ALGORITMO.md) y guarda toda otra opción en par->extra, que las
- * versiones leen solo con param_extra (aplicacion/parametros.c).
+ * versiones leen solo con param_extra (aplicacion/parametros.c). También
+ * main_gravitree, el programa común a todas las versiones.
  */
 #include "gravitree/cli.h"
+
+#include "gravitree/io.h"
+#include "gravitree/simulacion.h"
 
 #include <errno.h>
 #include <limits.h>
@@ -168,4 +172,74 @@ int cli_leer(int argc, char **argv, Parametros *par) {
     return CLI_ERROR;
   }
   return CLI_OK;
+}
+
+/* ---- main_gravitree: conecta el puerto Salidas con io y tiempos_csv ---- */
+
+/* Lo que necesitan las Salidas de archivo: rutas, CSV abiertos y las
+ * columnas fijas de --timing. */
+typedef struct {
+  const char *ruta_acc;
+  ArchivoCsv energia, tiempos;
+  const char *version, *equipo;
+  int n, p;
+  double theta;
+} Archivos;
+
+static int archivo_acc(void *ctx, const Particulas *ps) {
+  const Archivos *ar = ctx;
+  return guardar_acc(ar->ruta_acc, ps);
+}
+
+static int archivo_energia(void *ctx, int paso, double cinetica,
+                           double potencial) {
+  Archivos *ar = ctx;
+  return energia_escribir(&ar->energia, paso, cinetica, potencial);
+}
+
+static int archivo_tiempo(void *ctx, int paso, const char *fase,
+                          double segundos) {
+  Archivos *ar = ctx;
+  return tiempos_escribir(&ar->tiempos, ar->version, ar->equipo, ar->n, ar->p,
+                          ar->theta, paso, fase, segundos);
+}
+
+int main_gravitree(const Motor *m, int argc, char **argv) {
+  Parametros par;
+  if (cli_leer(argc, argv, &par) != CLI_OK)
+    return MAIN_ERR_PARAMETROS;
+  Particulas ps;
+  if (leer_particulas(par.input, &ps) != IO_OK)
+    return MAIN_ERR_EJECUCION;
+
+  Archivos ar = {.ruta_acc = par.dump_acc,
+                 .version = m->nombre,
+                 .equipo = par.equipo,
+                 .n = ps.n,
+                 .p = par.p,
+                 .theta = par.theta};
+  Salidas sal = {.ctx = &ar};
+  /* Cada salida se conecta solo si se pidió; las demás quedan en NULL. */
+  int r = IO_OK;
+  if (par.dump_acc != NULL)
+    sal.guardar_acc = archivo_acc;
+  if (par.energy != NULL) {
+    r = energia_abrir(&ar.energia, par.energy);
+    sal.escribir_energia = archivo_energia;
+  }
+  if (r == IO_OK && par.timing != NULL) {
+    r = tiempos_abrir(&ar.tiempos, par.timing);
+    sal.escribir_tiempo = archivo_tiempo;
+  }
+  if (r == IO_OK)
+    r = simulacion_ejecutar(m, &par, &ps, &sal);
+
+  /* Se cierra siempre (con f en NULL no hace nada): el cierre vacía el
+   * búfer y puede fallar recién ahí. */
+  int r_energia = energia_cerrar(&ar.energia);
+  int r_tiempos = tiempos_cerrar(&ar.tiempos);
+  particulas_destruir(&ps);
+  if (r != IO_OK || r_energia != IO_OK || r_tiempos != IO_OK)
+    return MAIN_ERR_EJECUCION;
+  return MAIN_OK;
 }

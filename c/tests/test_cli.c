@@ -1,5 +1,6 @@
 /*
- * test_cli.c: pruebas de la línea de comandos (S6).
+ * test_cli.c: pruebas de la línea de comandos (S6) y del ejecutable
+ * secuencial de punta a punta (S7).
  *
  * Cada caso arma un argv a mano, como lo recibiría main, y lo copia a
  * memoria modificable: cli_leer escribe un '\0' sobre el '=' de
@@ -14,7 +15,12 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
 #include <unistd.h>
+
+#define BINARIO "build/cc/gravitree_secuencial"
+#define RUTA_GOLDEN "tests/golden/ic_2000.txt"
 
 static int fallas = 0;
 
@@ -211,12 +217,120 @@ static void test_errores(void) {
   revisar_error("clave vacía --=3", vacia);
 }
 
+/* ---- S7: el ejecutable de punta a punta ---- */
+
+/* Lee un archivo de texto entero (hay que liberarlo); NULL si no existe. */
+static char *leer_todo(const char *ruta) {
+  FILE *f = fopen(ruta, "rb");
+  if (f == NULL)
+    return NULL;
+  fseek(f, 0, SEEK_END);
+  long tam = ftell(f);
+  fseek(f, 0, SEEK_SET);
+  char *buf = malloc((size_t)tam + 1);
+  size_t leidos = fread(buf, 1, (size_t)tam, f);
+  buf[leidos] = '\0';
+  fclose(f);
+  return buf;
+}
+
+static int contar_lineas(const char *texto) {
+  int n = 0;
+  for (const char *c = texto; *c != '\0'; c++)
+    n += *c == '\n';
+  return n;
+}
+
+static long tamano(const char *ruta) {
+  struct stat st;
+  return stat(ruta, &st) == 0 ? (long)st.st_size : -1;
+}
+
+/* Corre el binario con los argumentos dados; devuelve su código de salida.
+ * stderr va a /dev/null: los casos de error imprimen a propósito. */
+static int correr(const char *argumentos) {
+  char orden[1024];
+  snprintf(orden, sizeof orden, "%s %s 2>/dev/null", BINARIO, argumentos);
+  int s = system(orden);
+  return WIFEXITED(s) ? WEXITSTATUS(s) : -1;
+}
+
+/* La primera línea de texto empieza con cabecera y sigue un salto. */
+static int cabecera(const char *texto, const char *esperada) {
+  size_t n = strlen(esperada);
+  return texto != NULL && strncmp(texto, esperada, n) == 0 && texto[n] == '\n';
+}
+
+/* La línea después de la cabecera, o "" si no hay. */
+static const char *primera_fila(const char *texto) {
+  const char *salto = texto != NULL ? strchr(texto, '\n') : NULL;
+  return salto != NULL ? salto + 1 : "";
+}
+
+static void test_s7(void) {
+  printf("S7: %s de punta a punta (golden, --steps 10)\n", BINARIO);
+  const char *base = getenv("TMPDIR");
+  char carpeta[512];
+  snprintf(carpeta, sizeof carpeta, "%s/gravitree_cli_XXXXXX",
+           base != NULL ? base : "/tmp");
+  if (mkdtemp(carpeta) == NULL) {
+    revisar("crear la carpeta temporal", 0);
+    return;
+  }
+  char acc[600], energia[600], tiempos[600], args[2048];
+  snprintf(acc, sizeof acc, "%s/acc.bin", carpeta);
+  snprintf(energia, sizeof energia, "%s/energia.csv", carpeta);
+  snprintf(tiempos, sizeof tiempos, "%s/tiempos.csv", carpeta);
+  snprintf(args, sizeof args,
+           "--input %s --steps 10 --dump-acc %s --energy %s --timing %s "
+           "--equipo prueba",
+           RUTA_GOLDEN, acc, energia, tiempos);
+  revisar("termina con código 0", correr(args) == MAIN_OK);
+
+  revisar("--dump-acc mide N·3·8 = 48000 bytes", tamano(acc) == 2000 * 3 * 8);
+  char *e = leer_todo(energia);
+  revisar("--energy: cabecera paso,cinetica,potencial,total",
+          cabecera(e, "paso,cinetica,potencial,total"));
+  revisar("--energy: cabecera + 11 filas (pasos 0..10)",
+          e != NULL && contar_lineas(e) == 1 + 11);
+  revisar("--energy: la primera fila es del paso 0",
+          strncmp(primera_fila(e), "0,", 2) == 0);
+  char *t = leer_todo(tiempos);
+  revisar("--timing: cabecera version,equipo,N,p,theta,paso,fase,segundos",
+          cabecera(t, "version,equipo,N,p,theta,paso,fase,segundos"));
+  revisar("--timing: cabecera + 55 filas (11 pasos × 5 fases)",
+          t != NULL && contar_lineas(t) == 1 + 55);
+  revisar("--timing: primera fila secuencial,prueba,2000,1,0.5,0,orden,",
+          strncmp(primera_fila(t), "secuencial,prueba,2000,1,0.5,0,orden,",
+                  37) == 0);
+  free(e);
+  free(t);
+  remove(acc);
+  remove(energia);
+  remove(tiempos);
+
+  /* Sin salidas pedidas no se escribe nada y termina bien. */
+  snprintf(args, sizeof args, "--input %s --steps 1", RUTA_GOLDEN);
+  revisar("sin --dump-acc, --energy ni --timing: código 0",
+          correr(args) == MAIN_OK);
+  revisar("falta --input: código 2",
+          correr("--steps 1") == MAIN_ERR_PARAMETROS);
+  snprintf(args, sizeof args, "--input %s/no-existe.txt", carpeta);
+  revisar("--input inexistente: código 1", correr(args) == MAIN_ERR_EJECUCION);
+  snprintf(args, sizeof args, "--input %s --steps 1 --timing %s/no/t.csv",
+           RUTA_GOLDEN, carpeta);
+  revisar("--timing en carpeta inexistente: código 1",
+          correr(args) == MAIN_ERR_EJECUCION);
+  rmdir(carpeta);
+}
+
 int main(void) {
   test_por_defecto();
   test_comunes();
   test_extras();
   test_limite_extras();
   test_errores();
+  test_s7();
   if (fallas > 0) {
     printf("test_cli: %d fallas\n", fallas);
     return 1;
