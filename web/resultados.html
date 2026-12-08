@@ -73,7 +73,7 @@
     <li>Una de las palabras <code>uniforme</code>, <code>cumulos</code> o <code>concentrado</code>; si falta, la distribución queda como «sin indicar».</li>
     <li>Ejemplo: <code>openmp_pc1-karen_cumulos_50000_p4.csv</code>, <code>base_c_pc1-karen_cumulos_50000.csv</code>.</li>
   </ul>
-  <p>Opcional: <code>resultados/equipos.csv</code> con <code>equipo,nucleos,hilos,descripcion</code> dibuja las líneas de núcleos e hilos de cada equipo. El campo «Núcleos físicos» de arriba lo reemplaza y se recuerda en este navegador.</p>
+  <p>Opcional: <code>resultados/equipos.csv</code> con <code>equipo,nucleos,hilos,descripcion</code> dibuja las líneas de núcleos e hilos de cada equipo; cada autora escribe su fila con <code>python tools/equipo.py --equipo pc1-karen</code> en su computador. El campo «Núcleos físicos» de arriba lo reemplaza y se recuerda en este navegador.</p>
   <p>Speedup contra «su p = 1»: T₁ / Tₚ de la misma versión. Contra «base secuencial»: Base C para OpenMP, pthreads y CUDA; Base Python para multiprocessing y MPI, del mismo equipo, distribución, N y θ.</p>
   <label for="pastename">Nombre del archivo (para saber versión y distribución)<input id="pastename" type="text" value="pegado_uniforme.csv"></label>
   <textarea id="paste" aria-label="Pegar CSV" placeholder="version,equipo,N,p,theta,paso,fase,segundos"></textarea>
