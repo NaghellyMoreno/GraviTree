@@ -207,6 +207,7 @@ La base se escribe **dos veces con los mismos nombres y la misma estructura**: e
       | 0,0005 | 12 566 | 2,62·10⁻⁷ | 3,6·10⁻¹⁴ |
 
       El error de posición baja 4,00 veces al dividir dt entre 2: el método es de segundo orden. La energía casi no cambia porque en una órbita circular la distancia apenas varía; en órbitas excéntricas |ΔE/E₀| sería mucho mayor.
+    - **K4, órbita excéntrica (e = 0,5, separación de 1 a 1/3, E₀ = −0,1875), 10 órbitas.** Leapfrog es simpléctico, así que el error de energía oscila sin crecer: sube cerca del pericentro y vuelve a bajar, y su máximo es el mismo en cada órbita (9,0·10⁻⁶ con dt = 0,001 y 3,6·10⁻⁵ con dt = 0,002, razón 4,00). Lo que sí crece, linealmente, es el error de fase: 6,4·10⁻⁶ de posición por órbita.
 12. `simulacion` y `medicion` (capa de aplicación): `paso()` orquesta el leapfrog llamando al puerto `Motor` y mide cada fase por separado. `medicion_sumar(fase, segundos)` acumula tiempo en una fase; las versiones la usan para su comunicación interna, y `simulacion` resta ese tiempo de la fase que lo contiene. `main` lee los parámetros del contrato.
 
 **Cómo lo reutiliza cada versión:**
