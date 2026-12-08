@@ -22,9 +22,11 @@ CPPFLAGS += -Ic/include
 LDLIBS += -lm
 
 BUILD := build
-# Las pruebas de v3 (test_v3_*.c) llevan OpenMP: las corre test-v3, no test-c.
-PRUEBAS_C := $(filter-out c/tests/test_v3_%.c,$(wildcard c/tests/*.c))
+# Las pruebas de v3 (test_v3_*.c) llevan OpenMP y las de v4 (test_v4_*.c),
+# pthreads: las corren test-v3 y test-v4, no test-c.
+PRUEBAS_C := $(filter-out c/tests/test_v3_%.c c/tests/test_v4_%.c,$(wildcard c/tests/*.c))
 PRUEBAS_V3 := $(wildcard c/tests/test_v3_*.c)
+PRUEBAS_V4 := $(wildcard c/tests/test_v4_*.c)
 # Apoyo común de las pruebas (generadores): se enlaza con cada prueba.
 APOYO_C := $(wildcard c/tests/apoyo/*.c)
 FUENTES_C := $(wildcard c/src/dominio/*.c c/src/aplicacion/*.c c/src/adaptadores/*.c)
@@ -38,9 +40,12 @@ SECUENCIAL := $(BUILD)/cc/gravitree_secuencial
 FUENTES_V3 := c/src/versiones/v3_openmp.c
 OMPFLAGS := -fopenmp
 OPENMP := $(BUILD)/omp/gravitree_openmp
+# v4 pthreads: se compila con $(CC) -pthread, con su propia copia del dominio.
+FUENTES_V4 := c/src/versiones/barrera.c
+PTHFLAGS := -pthread
 
-.PHONY: test test-c compilar-c test-v3 test-python secuencial openmp claves contar bench web clean
-test: test-c test-v3 test-python
+.PHONY: test test-c compilar-c test-v3 test-v4 test-python secuencial openmp claves contar bench web clean
+test: test-c test-v3 test-v4 test-python
 
 # Regla: no se mezclan .o de compiladores distintos. Cada compilador tiene
 # su carpeta: $(BUILD)/cc para $(CC). Cuando existan OpenMP y pthreads, su
@@ -97,6 +102,16 @@ test-v3: $(OPENMP)
 		bin=$(BUILD)/omp-test/$$(basename $$t .c); \
 		echo "OMPCC $$t"; \
 		$(OMPCC) $(CPPFLAGS) $(CFLAGS) $(OMPFLAGS) $$t $(APOYO_C) $(FUENTES_C) $(VERSIONES_C) $(FUENTES_V3) -o $$bin $(LDLIBS); \
+		./$$bin; \
+	done
+
+# Pruebas de v4 con $(CC) -pthread, sin -DNDEBUG, en $(BUILD)/pthreads-test.
+test-v4:
+	@mkdir -p $(BUILD)/pthreads-test
+	@set -e; for t in $(PRUEBAS_V4); do \
+		bin=$(BUILD)/pthreads-test/$$(basename $$t .c); \
+		echo "CC $$t"; \
+		$(CC) $(CPPFLAGS) $(CFLAGS) $(PTHFLAGS) $$t $(APOYO_C) $(FUENTES_C) $(VERSIONES_C) $(FUENTES_V4) -o $$bin $(LDLIBS); \
 		./$$bin; \
 	done
 
