@@ -5,7 +5,9 @@
  * No es una prueba: no compara nada, solo imprime, y por eso vive fuera de
  * c/tests (make test no la corre). Se corre desde la raíz del repositorio
  * con make claves.
- * Uso: imprimir_claves [ruta]   (por defecto tests/golden/ic_2000.txt)
+ * Uso: imprimir_claves [--todas] [ruta]   (por defecto el golden)
+ * Con --todas imprime las n filas, no solo 10: así la prueba de Python
+ * (tests/python/test_morton.py) compara todas las claves y toda perm.
  *
  * Columnas: k (posición en orden Morton), perm[k] (fila del archivo,
  * contando desde 0 y sin comentarios), clave en decimal y en hexadecimal.
@@ -16,6 +18,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #define RUTA_GOLDEN "tests/golden/ic_2000.txt"
 #define N_MAX 2000
@@ -43,7 +46,15 @@ static int leer_posiciones(const char *ruta, Particulas *ps) {
 }
 
 int main(int argc, char **argv) {
-  const char *ruta = argc > 1 ? argv[1] : RUTA_GOLDEN;
+  const char *ruta = RUTA_GOLDEN;
+  int todas = 0;
+  for (int a = 1; a < argc; a++) {
+    if (strcmp(argv[a], "--todas") == 0) {
+      todas = 1;
+    } else {
+      ruta = argv[a];
+    }
+  }
 
   Particulas ps = {0};
   ps.x = malloc(N_MAX * sizeof(double));
@@ -68,7 +79,7 @@ int main(int argc, char **argv) {
     printf("caja: min = (%.17g, %.17g, %.17g), lado = %.17g\n", caja.min_x,
            caja.min_y, caja.min_z, caja.lado);
     printf("k,perm,clave,clave_hex\n");
-    int limite = n < N_IMPRIMIR ? n : N_IMPRIMIR;
+    int limite = todas || n < N_IMPRIMIR ? n : N_IMPRIMIR;
     for (int k = 0; k < limite; k++) {
       uint64_t c = claves[perm[k]];
       printf("%d,%d,%" PRIu64 ",0x%016" PRIx64 "\n", k, perm[k], c, c);

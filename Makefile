@@ -85,11 +85,14 @@ test-python:
 
 # Herramienta (no es prueba): primeras 10 claves Morton ordenadas del golden,
 # para compararlas con el notebook de Python.
-claves:
-	@mkdir -p $(BUILD)
-	$(CC) $(CPPFLAGS) $(CFLAGS) c/herramientas/imprimir_claves.c \
-		$(wildcard c/src/dominio/*.c) -o $(BUILD)/imprimir_claves $(LDLIBS)
+# El binario es su propio objetivo: tests/python/test_morton.py lo compila
+# con make build/imprimir_claves si no existe y lo corre con --todas.
+claves: $(BUILD)/imprimir_claves
 	./$(BUILD)/imprimir_claves tests/golden/ic_2000.txt
+
+$(BUILD)/imprimir_claves: c/herramientas/imprimir_claves.c $(wildcard c/src/dominio/*.c) $(ENCABEZADOS)
+	@mkdir -p $(BUILD)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(filter %.c,$^) -o $@ $(LDLIBS)
 
 bench:
 	@echo "bench: pendiente (se define cuando existan las versiones)"

@@ -23,6 +23,8 @@ where = ["python"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests/python"]
+# El paquete vive en python/: así pytest lo importa sin instalarlo.
+pythonpath = ["python"]
 
 [tool.ruff]
 line-length = 100
