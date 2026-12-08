@@ -164,8 +164,49 @@ La base se escribe **dos veces con los mismos nombres y la misma estructura**: e
    - **Tamaño de la LET** (uniforme, N = 20 000, θ = 0,5, 4 tramos): `|LET| / N_remoto` tiene un promedio de 0,34 y un máximo de 1,00.
    - **Limitación: una sola caja por proceso.** Con una caja ajustada por proceso, `|LET| / N_remoto` llega a **1,00** cuando el tramo Morton abarca varios octantes. En E3, el tramo 2 va del octante 3 al 6 y su caja (y de 0,001 a 0,990, z de 0,44 a 1) cubre casi toda la región del tramo 3. Ahí `d = 0` para casi todas las celdas remotas, ninguna se acepta y se envía el tramo completo. Las fuerzas siguen siendo correctas; lo que se pierde es el ahorro de comunicación.
    - **Advertencia para v2: varias cajas por proceso.** Si un proceso describe su región con varias cajas, **no se pueden unir las listas de llamadas separadas a `celdas_para_caja`**, una por caja. Una celda aceptada para una caja y abierta para otra se enviaría junto con sus hijos, y su masa contaría dos veces. Lo correcto es **un solo recorrido** en el que `r` sea la **menor** `distancia_a_caja` sobre todas las cajas. Así cada tramo del árbol se emite una sola vez y el criterio sigue siendo conservador para cualquier partícula de cualquiera de las cajas. No está implementado.
-10. `energia`: `cinetica(v, m)`, `potencial_directa(pos, m, eps)` para N pequeño y `potencial_bh(arbol, …)` para N grande.
-11. `integrador`: `kick(v, acc, dt_medio, desde, hasta)` y `drift(pos, v, dt, desde, hasta)`.
+10. `energia`: energía cinética y potencial por rangos, con G = 1. Cada función devuelve la suma parcial de `[desde, hasta)` y quien llama suma los rangos.
+
+    | Función | C | Python |
+    | --- | --- | --- |
+    | Cinética | `double cinetica(const Particulas *ps, int desde, int hasta)` | `cinetica(v, m, desde, hasta) -> float` |
+    | Potencial directo O(N²) | `double potencial_directa(const Particulas *ps, int desde, int hasta, double eps)` | `potencial_directa(pos, m, desde, hasta, eps) -> float` |
+    | Potencial por árbol | `double potencial_bh(const Arbol *a, const Particulas *ps, int desde, int hasta, double theta, double eps)` | `potencial_bh(arbol, pos, m, desde, hasta, theta, eps) -> float` |
+
+    - **Firmas.** Como en `acc_directa` y `acc_rango`, los arreglos sueltos de Python (`v`, `m`, `pos`) son `Particulas *ps` en C, y el rango va antes de `theta` y `eps`. Ninguna escribe en `ps`, así que lo reciben `const`.
+    - **`cinetica`** = Σ ½·m_i·|v_i|² sobre `[desde, hasta)`.
+    - **`potencial_directa`** = −½ Σ_{i∈[desde,hasta)} Σ_{j≠i} m_i·m_j / √(r² + ε²). **El factor ½ con j ≠ i:** cada `i` suma sobre todos los `j` distintos de `i`, no solo `j > i`, así que cada par se cuenta dos veces. Cuesta el doble, pero cada `i` es independiente: se reparte por rangos de `i` sin carreras y sin el desbalance de `j > i`, donde las primeras `i` harían casi todo el trabajo.
+    - **`potencial_bh`** usa el mismo recorrido sin pila que `acc_particula`, con `celda_aceptable`, pero acumula φ_i = −Σ m/√(r² + ε²): el monopolo (`masa`, `cm`) si la celda se acepta y partícula por partícula en las hojas, saltando `j == i`. Devuelve ½ Σ m_i·φ_i. Con θ = 0 las hojas se visitan en el mismo orden de `j` que `potencial_directa` y el resultado coincide bit a bit.
+    - **Coherencia entre fuerza y potencial.** El potencial −m/√(r² + ε²) es exactamente el que produce la aceleración m·d/(r² + ε²)^(3/2) del núcleo de `fuerzas`: −∂(m_i·φ_i)/∂x_i = m_i·a_i. Por eso se usa el mismo ε, se salta `j == i` (sin autoenergía) y, si r² + ε² = 0 (ε = 0 y dos partículas en el mismo punto), el término no se suma, igual que la fuerza. Así la energía que se reporta es la que el integrador conserva.
+    - **`ENERGIA_N_DIRECTA` = 5000** (`dominio.h`). Con N ≤ 5000, `simulacion` calcula el potencial con `potencial_directa` (exacto); con más, con `potencial_bh` y el θ de la corrida. La energía no se cronometra, pero no debe costar mucho más que un paso. Medición en un solo hilo (macOS, clang `-O2`, uniforme, ε = 0,01):
+
+      | Cálculo | N | Segundos |
+      | --- | --- | --- |
+      | `potencial_directa` | 2000 | 0,005 |
+      | `potencial_directa` | 5000 | 0,03 |
+      | `potencial_directa` | 20 000 | 0,45 |
+      | `potencial_bh`, θ = 0,5 | 200 000 | 0,9 (construir el árbol: 0,013; `acc_rango`: 0,69) |
+
+      Un paso del árbol (construir + `acc_rango`, θ = 0,5) cuesta 0,01–0,02 s con N = 5000 y 0,05 s con N = 20 000. Con N = 5000 la suma directa (0,03 s) es del orden de un paso y da la energía exacta. Con N = 20 000 ya cuesta 0,45 s, unas 9 veces un paso, y crece como N², mientras `potencial_bh` cuesta 0,06 s.
+    - **Pruebas** (`c/tests/test_energia.c`): P1, dos cuerpos con cinética 0,125 y potencial −0,25 exactos, y −0,25/√(1 + 10⁻⁴) con ε = 0,01; dos partículas en el mismo punto dan 0 con ε = 0 y −m²/ε con ε > 0. P2, `potencial_bh` con θ = 0 igual a `potencial_directa` (error ≤ 10⁻¹², 0 en la práctica) en uniforme, Plummer y R2. P3, con θ = 0,5 el error relativo es 1,5·10⁻⁶ (uniforme), 3,2·10⁻⁴ (Plummer) y 4,0·10⁻⁵ (R2), con cota 10⁻². P4, la suma por rangos `[0, k) + [k, N)` es igual a la completa (error ≤ 10⁻¹⁴ relativo, porque el orden de las sumas cambia). P5, la derivada centrada (h = 10⁻⁶) de m_i·φ_i respecto a x_i, y_i y z_i coincide con −m_i·a_i de `acc_directa` (error ≤ 10⁻⁶ relativo a m_i·|a_i|; da 2,5·10⁻¹⁰).
+11. `integrador`: las dos medias etapas del leapfrog *kick–drift–kick*.
+
+    | Función | C | Python |
+    | --- | --- | --- |
+    | Kick | `void kick(Particulas *ps, double dt_medio, int desde, int hasta)` | `kick(v, acc, dt_medio, desde, hasta)` |
+    | Drift | `void drift(Particulas *ps, double dt, int desde, int hasta)` | `drift(pos, v, dt, desde, hasta)` |
+
+    - `kick` hace v += a·dt_medio y `drift` hace x += v·dt, para `i` en `[desde, hasta)`. Cada iteración escribe solo su `i`. Escriben en `ps`, así que no lo reciben `const`.
+    - El `Motor` llama `kick(ps, dt_medio)` y `drift(ps, dt)`, y cada versión los traduce a estas funciones sobre su rango. El bucle *kick–drift–kick* es de `simulacion`, no de este módulo.
+    - **Por qué las pruebas usan dos cuerpos.** Dos cuerpos en órbita circular tienen solución exacta: la posición tras un periodo y la energía se conocen sin otra simulación de referencia. Con G = 1, m = 0,5 cada uno, separación 1, ε = 0 y v = 0,5 perpendicular en sentidos opuestos, el periodo es T = 2π y E₀ = −0,125. La prueba escribe su propio bucle *kick–drift–kick* con `acc_directa`.
+    - **Pruebas** (`c/tests/test_integrador.c`): K1, valores a mano con N = 5 y fuera del rango nada cambia. K2, una órbita con `round(2π/dt)` pasos y dt = 2π/pasos, para que el tiempo final sea T exacto (con dt = 0,001 fijo, los 6283 pasos se quedan cortos en 1,9·10⁻⁴ de tiempo y eso solo da 9·10⁻⁵ de error de posición). La posición vuelve a la inicial con error < 10⁻⁵ y |ΔE/E₀| < 10⁻⁸ en todo momento; además, los cuerpos sí recorren la órbita (distancia máxima 1). K3, reversibilidad: 1000 pasos con dt y 1000 con −dt regresan al estado inicial con error ≤ 10⁻¹².
+
+      | dt nominal | Pasos | Error de posición tras una órbita | Máximo de \|ΔE/E₀\| |
+      | --- | --- | --- | --- |
+      | 0,002 | 3142 | 4,19·10⁻⁶ | 4,0·10⁻¹² |
+      | 0,001 | 6283 | 1,05·10⁻⁶ | 2,4·10⁻¹³ |
+      | 0,0005 | 12 566 | 2,62·10⁻⁷ | 3,6·10⁻¹⁴ |
+
+      El error de posición baja 4,00 veces al dividir dt entre 2: el método es de segundo orden. La energía casi no cambia porque en una órbita circular la distancia apenas varía; en órbitas excéntricas |ΔE/E₀| sería mucho mayor.
 12. `simulacion` y `medicion` (capa de aplicación): `paso()` orquesta el leapfrog llamando al puerto `Motor` y mide cada fase por separado. `medicion_sumar(fase, segundos)` acumula tiempo en una fase; las versiones la usan para su comunicación interna, y `simulacion` resta ese tiempo de la fase que lo contiene. `main` lee los parámetros del contrato.
 
 **Cómo lo reutiliza cada versión:**
