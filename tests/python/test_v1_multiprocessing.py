@@ -15,6 +15,8 @@ aceleraciones por rangos sobre el mismo árbol: todo sale bit a bit, también co
       cerrar no queda ningún hijo ni ningún bloque de SharedMemory.
  MP6. compartida con crecimiento: si un bloque se reemplaza por uno más grande, el viejo
       ya no existe en ese momento (unlink), y después de cerrar no queda ninguno.
+ MP7. local y mensajes: con un hijo detenido (SIGSTOP) la barrera no cuelga la corrida:
+      construir_arbol o aceleraciones fallan en menos de BARRERA_SEGUNDOS + margen.
  MP8. simulacion con v1: comunicacion > 0 en cada paso (copias, publicación, pickle).
  MP9. de punta a punta: el ejecutable con cada estrategia da el mismo --dump-acc y la
       misma energía que la secuencial de Python, byte a byte.
@@ -22,8 +24,10 @@ aceleraciones por rangos sobre el mismo árbol: todo sale bit a bit, también co
 
 import multiprocessing
 import os
+import signal
 import subprocess
 import sys
+import textwrap
 from multiprocessing import shared_memory
 
 import numpy as np
@@ -45,7 +49,7 @@ from gravitree.versiones.v1_multiprocessing.motor import MotorMultiprocessing
 EPS = 0.01
 DT = 0.001
 # Las estrategias que ya existen; crece a medida que se implementan.
-ESTRATEGIAS_PROBADAS = ("compartida",)
+ESTRATEGIAS_PROBADAS = ("compartida", "local", "mensajes")
 COLUMNAS = ("pos", "v", "acc", "m", "claves", "perm")
 
 
@@ -176,8 +180,6 @@ def test_mp4_estrategia_invalida(capsys):
             motor.iniciar(parametros(2, 0.5, valor))
         except SystemExit:
             pytest.fail(f"--estrategia {valor} es válida")
-        except NotImplementedError as e:
-            assert valor in str(e), "el mensaje dice qué estrategia falta"
         finally:
             motor.cerrar()
 
@@ -249,6 +251,70 @@ def test_mp6_compartida_con_crecimiento():
         sec.cerrar()
     vivos = [n for n in despues.values() if bloque_existe(n)]
     assert vivos == [], f"bloques huérfanos tras cerrar: {vivos}"
+
+
+# ---- MP7: la barrera tiene timeout ----
+
+# Se corre en otro proceso con timeout: si la barrera no lo tuviera, la prueba fallaría
+# por tiempo en vez de colgar make test.
+GUION_BARRERA = """
+import multiprocessing, os, signal, sys, time
+sys.path.insert(0, {pruebas!r})
+from apoyo import generar_uniforme
+from test_secuencial import desordenar
+from gravitree.aplicacion.parametros import Parametros
+from gravitree.aplicacion.particulas import particulas_crear
+from gravitree.dominio.arbol import arbol_crear
+from gravitree.versiones.v1_multiprocessing import motor as modulo
+
+if __name__ == "__main__":
+    modulo.BARRERA_SEGUNDOS = 2.0
+    m = modulo.MotorMultiprocessing()
+    par = Parametros(input="x", steps=1, dt=0.001, eps=0.01, theta=0.5, p=2)
+    par.extra["estrategia"] = {estrategia!r}
+    m.iniciar(par)
+    ps = desordenar(*generar_uniforme(2000, 42)[:2], 3)
+    m.ordenar(ps)
+    detenido = multiprocessing.active_children()[0].pid
+    os.kill(detenido, signal.SIGSTOP)
+    t0 = time.perf_counter()
+    try:
+        arbol = m.construir_arbol(ps, arbol_crear(ps.n))
+        m.aceleraciones(arbol, ps)
+        print("SIN_ERROR")
+    except Exception as e:
+        print("ERROR", type(e).__name__, round(time.perf_counter() - t0, 1))
+    finally:
+        os.kill(detenido, signal.SIGCONT)
+        m.cerrar()
+    print("HIJOS", len(multiprocessing.active_children()))
+"""
+
+
+@pytest.mark.parametrize("estrategia", ("local", "mensajes"))
+def test_mp7_barrera_con_timeout(estrategia):
+    guion = textwrap.dedent(
+        GUION_BARRERA.format(pruebas=str(RAIZ / "tests" / "python"), estrategia=estrategia)
+    )
+    entorno = dict(os.environ, PYTHONPATH=str(RAIZ / "python"))
+    # Sesión propia: si vence el tiempo, se mata el grupo entero (también el hijo
+    # detenido), para no dejar procesos huérfanos.
+    r = subprocess.Popen(
+        [sys.executable, "-c", guion], cwd=RAIZ, env=entorno, start_new_session=True,
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+    )  # fmt: skip
+    try:
+        salida, err = r.communicate(timeout=120)
+    except subprocess.TimeoutExpired:
+        os.killpg(r.pid, signal.SIGKILL)
+        r.communicate()
+        pytest.fail("la corrida se colgó: la barrera no tiene timeout")
+    lineas = salida.split("\n")
+    error = [x for x in lineas if x.startswith("ERROR")]
+    assert error, f"con un hijo detenido no hubo error\n{salida}\n{err}"
+    segundos = float(error[0].split()[-1])
+    assert 2.0 <= segundos <= 20.0, f"falló a los {segundos} s, no por el timeout de 2 s"
+    assert "HIJOS 0" in lineas, f"quedaron hijos tras cerrar\n{salida}"
 
 
 # ---- MP8: comunicacion en el CSV de tiempos ----
