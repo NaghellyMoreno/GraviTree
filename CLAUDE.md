@@ -21,22 +21,23 @@ Capas: dominio → aplicación → adaptadores → versiones → presentación.
 - `web/` y el informe solo leen los CSV de `resultados/`.
 - Toda función de trabajo pesado del dominio recibe un rango `[desde, hasta)`. Paralelizar = repartir rangos, nunca copiar el algoritmo.
 
-**Puerto `Motor`:** en C, struct de punteros a función en `c/include/gravitree/motor.h` (`nombre`, `iniciar`, `ordenar`, `construir_arbol`, `aceleraciones`, `kick(ps, dt_medio)`, `drift(ps, dt)`, `reunir`, `cerrar`); en Python, un `Protocol` en `python/gravitree/aplicacion/motor.py` con los mismos miembros. `ordenar` hace Morton + orden (en MPI, además redistribuye). `reunir` solo existe en MPI; en las demás versiones es `NULL`/`None`. Cada versión es un adaptador que implementa el `Motor`.
+**Puerto `Motor`:** en C, struct de punteros a función en `c/include/gravitree/motor.h` (`nombre`, `iniciar`, `ordenar`, `construir_arbol`, `aceleraciones`, `kick(ps, dt_medio)`, `drift(ps, dt)`, `reunir`, `cerrar`); en Python, un `Protocol` en `python/gravitree/aplicacion/motor.py` con los mismos miembros. `ordenar` hace Morton + orden (en MPI, además redistribuye). En MPI, `construir_arbol` además intercambia el árbol esencial y arma el árbol combinado. `reunir` solo existe en MPI; en las demás versiones es `NULL`/`None`. Cada versión es un adaptador que implementa el `Motor`.
 
-**Parámetros:** `iniciar(const Parametros *par)` no recibe `p` aparte: `par->p` es la única fuente, y en MPI se usa el tamaño del comunicador. Las opciones propias de cada versión (`--schedule`, `--chunk`…) las guarda `cli.c` en `par->extra` (máximo 16 pares clave=valor), y las versiones las leen **solo** con `param_extra(par, clave, por_defecto)`.
+**Parámetros:** `iniciar(const Parametros *par)` no recibe `p` aparte: `par->p` es la única fuente, y en MPI se usa el tamaño del comunicador, que tiene que coincidir con `par->p` (si no, código 2). Las opciones propias de cada versión (`--schedule`, `--chunk`…) las guarda `cli.c` en `par->extra` (máximo 16 pares clave=valor), y las versiones las leen **solo** con `param_extra(par, clave, por_defecto)`.
 
-**`Particulas` guarda el estado del orden** (`dominio.h`): `claves`, `perm` y `caja`. `ordenar` los calcula y `construir_arbol` los lee. `perm[k]` es siempre el índice en el archivo original.
+**`Particulas` guarda el estado del orden** (`dominio.h`): `claves`, `perm` y `caja`. `ordenar` los calcula y `construir_arbol` los lee. `perm[k]` es siempre el índice en el archivo original. En Python, `ordenar` reescribe los arreglos en su lugar; en v2, donde n cambia, son vistas `[:n]` de buffers del motor, que las reasigna.
 
 **`simulacion` es dueña del leapfrog:** orquesta *kick–drift–kick* llamando al puerto y mide cada llamada como una fase separada. Ninguna versión implementa su propio bucle de pasos.
 
 **Medición:**
-- La comunicación interna de una versión (en MPI, los `Alltoallv`) se registra con `medicion_sumar(fase, segundos)` de `aplicacion/medicion`, y `simulacion` la resta de la fase que la contiene. Así `comunicacion` refleja toda la comunicación de MPI.
+- La comunicación interna de una versión (en MPI, los `Alltoallv` de `ordenar` y de `construir_arbol`) se registra con `medicion_sumar(fase, segundos)` de `aplicacion/medicion`, y `simulacion` la resta de la fase que la contiene. Así `comunicacion` refleja toda la comunicación de MPI.
 - La energía (cálculo y `reunir`) y el `--dump-acc` no se cronometran. Las mediciones de escalado se corren **sin `--energy`**.
+- Si existe `reunir`, el potencial con árbol (N > `ENERGIA_N_DIRECTA`) usa un árbol nuevo de las partículas reunidas, no el árbol del paso (en Python y en C).
 
 **Funciones del dominio para paralelizar** (siguen siendo puras y por rango):
-- Orden: `radix_histograma` y `radix_dispersar` (radix por pasadas de 8 bits). `qsort`/`ordenar_por_clave` **solo en la versión secuencial y en el proceso principal de v1**, que delega `ordenar` y `construir_arbol` en un `MotorSecuencial` interno: juntos son ≈ 3 % del paso con N = 200 000 y p = 1 (2,9 % y 3,4 % en dos corridas) (medición en `docs/ALGORITMO.md`, «Plan de paralelización de v1»), así que el radix no se traduce a Python.
+- Orden: `radix_histograma` y `radix_dispersar` (radix por pasadas de 8 bits). `qsort`/`ordenar_por_clave` **solo en la versión secuencial, en el proceso principal de v1 y en cada proceso de v2 sobre sus claves locales** (en un proceso de v2 no hay hilos entre los que repartir trozos, y `argsort` estable da la misma permutación que el radix LSD). v1 delega `ordenar` y `construir_arbol` en un `MotorSecuencial` interno: juntos son ≈ 3 % del paso con N = 200 000 y p = 1 (2,9 % y 3,4 % en dos corridas) (medición en `docs/ALGORITMO.md`, «Plan de paralelización de v1»), así que el radix no se traduce a Python.
 - Sumas prefijas: `scan_bloque` y `scan_desplazar` (por bloques).
-- MPI: `distancia_a_caja` y `celdas_para_caja(arbol, caja, theta)`, que devuelve las celdas aceptadas y las hojas que se envían a un proceso remoto. El envío de mensajes es de la versión, no del dominio.
+- MPI: `distancia_a_caja` y `celdas_para_caja(arbol, caja, theta)`, que devuelve las celdas aceptadas y las hojas que se envían a un proceso remoto. El envío de mensajes es de la versión, no del dominio. `acc_indices`, que es `acc_rango` sobre una lista de índices, porque en el árbol combinado de v2 las partículas locales no son contiguas.
 
 **Índices y punteros:** las funciones del dominio reciben las partículas como parámetro (`const Particulas *ps`); el árbol **no guarda punteros** a ellas. `i`, `inicio` y `cuenta` son índices del arreglo **ordenado por Morton**; `perm` los traduce al orden original.
 
