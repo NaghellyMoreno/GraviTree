@@ -154,6 +154,8 @@ const char *param_extra(const Parametros *par, const char *clave, const char *po
 
 **`p` tiene una sola fuente.** `iniciar` recibe solo `par`, y el número de hilos o procesos es `par->p`. En MPI, el motor no usa `par->p`: toma el tamaño del comunicador (lo que dio `mpirun -n`).
 
+**`theta` y `eps` llegan en `iniciar(par)`.** Como el `Motor` no tiene parámetro de contexto, cada versión los guarda, junto con sus buffers de trabajo, en un único `static` privado de su archivo (ver `CLAUDE.md`), y `aceleraciones` los lee de ahí.
+
 **Opciones propias de cada versión** (`--estrategia`, `--particion`, `--schedule`, `--chunk`…):
 - `cli.c` (adaptador) reconoce los parámetros comunes y guarda **toda otra opción** en `par->extra`, en el orden en que llegan. Con más de `PARAM_EXTRA_MAX` (16) opciones extra, termina con un error.
 - Las versiones leen sus opciones **solo con `param_extra`**: no recorren `par->extra` ni miran `argv`. Ejemplo en OpenMP: `const char *sch = param_extra(par, "schedule", "dynamic");`, con el valor por defecto de la tabla de `docs/ALGORITMO.md`. Si una clave se repite, gana la última. Convertir a número (`strtol`, `strtod`) le toca a la versión.
