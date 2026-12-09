@@ -649,10 +649,12 @@ Todo lo de MPI vive ahí: el dominio no importa MPI y `aplicacion` no nombra ver
   - El recorrido no cuesta más que el del árbol global repartido.
   - El costo está en la LET: en Plummer, el proceso del núcleo recibe casi todas las remotas (máximo ≈ 1,00), por la limitación \|LET\|/N_remoto ≤ 1 de una sola caja ajustada (decisión e). Con p = 4 y N = 200 000 eso es ≈ 150 000 × 32 B ≈ 4,8 MB recibidos por ese proceso en cada paso, más que los 1,6–1,9 MB estimados en la tabla por fase con la cota de E3.
 
+- **Escalado de la fase 6** (`resultados/escalado/<equipo>/mpi/`): con N = 200 000, v2 escala como las demás hasta p = 4 y se separa desde p = 6 en cúmulos, donde la `comunicacion` del proceso 0 salta (pc1-karen: 0,33 a 2,43 s).
+- **Balance de la partición por conteo**: medido con `tools/medir_balance_mpi.py DATOS…` (sin MPI). El costo de una partícula son sus interacciones en `acc_rango` con el árbol global (en el combinado son las mismas, E7), y el tramo del proceso k son las posiciones [N·k/p, N·(k+1)/p) del orden Morton. En cúmulos, el máximo sobre el promedio pasa de 1,02 (p = 4) a 1,18 (p = 6): un separador cae dentro de un cúmulo. La espera del proceso 0 que eso predice, (máximo − propio) / máximo, es la fracción `comunicacion` / (`recorrido` + `comunicacion`) medida en pc1-karen con p = 4 a 16, con 0,03 de diferencia como máximo: el salto es desbalance, no volumen de la LET. Detalle en `resultados/medicion_balance_mpi/README.txt`.
+
 **Lo que falta medir.**
 
-- El speedup en el PC2, con N = 200 000 y los pasos 1 a 10. Lo demás del plan ya está medido: la LET con N = 200 000, la migración después del primer paso y las interacciones del árbol combinado (E7, razón 1,0000).
-- En el PC2, la asignación de procesos a núcleos: en este Mac, desde p = 3 los procesos caen en núcleos de eficiencia, y la asignación que hace Open MPI por defecto también puede influir.
+- La asignación de procesos a núcleos: en este Mac, desde p = 3 los procesos caen en núcleos de eficiencia, y la asignación que hace Open MPI por defecto también puede influir.
 
 ### Plan de paralelización de v3 y v4
 
