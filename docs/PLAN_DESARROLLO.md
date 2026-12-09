@@ -147,7 +147,7 @@ Cada fase termina con un criterio de salida verificable y una etiqueta en git. L
 | 3 | Memoria compartida: v1, v3 y v4 | Karen (v1, v4), Camila (v3) | `v0.4-memoria-compartida` |
 | 4 | Memoria distribuida y GPU: v2 y v5 | Karen (v2), Camila (v5) | `v0.5-distribuida-gpu` |
 | 5 | Verificación integral y robustez | Ambas | `v0.9-verificado` |
-| 6 | Medición y análisis | Ambas | — |
+| 6 | Medición y análisis | Ambas | `v0.9.1-analizado`|
 | 7 | Documentación y entrega | Ambas | `v1.0` |
 
 ### Fase 0 · Fundamentos del repositorio
