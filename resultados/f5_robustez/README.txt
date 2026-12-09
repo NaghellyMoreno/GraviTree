@@ -124,10 +124,11 @@ núcleos y 4 hilos), el 2026-12-09, con main actualizado antes de apagarla:
 - verifica.py sobre la secuencial (θ = 0,5, ε = 0,01): pasa con mediana 3,861e-03
   (< 1e-02), el mismo valor que en mac-karen.
 - make web termina con código 0.
-- cuda/GraviTree_CUDA.ipynb, abierto en VS Code desde WSL sin red: se abre vacío. El
-  archivo tiene sus salidas (41 de las 42 celdas de código; la que no, es una
-  compilación sin advertencias). Pendiente: abrirlo con red, para descartar que falte el
-  servidor de VS Code en WSL o la extensión de Jupyter, y volver a probar sin red.
+- cuda/GraviTree_CUDA.ipynb, abierto en VS Code desde WSL sin red: la primera vez se
+  abrió vacío; la segunda, también sin red y sin cambiar nada, se ven las celdas con
+  sus salidas (41 de las 42 celdas de código; la que no, es una compilación sin
+  advertencias). No se sabe por qué falló la primera vez. Para la sustentación: abrirlo
+  antes de empezar y, si sale vacío, cerrarlo y abrirlo otra vez.
 
 En pc2-camila, en un espacio de red aislado de Linux en vez de apagar la red (sin_red.sh;
 salida en sin_red.log): solo existe la interfaz local, no hay DNS y cualquier conexión
