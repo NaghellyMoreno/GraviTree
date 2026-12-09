@@ -1,12 +1,12 @@
 GraviTree · Fase 6, escalado en mac-karen
 =========================================
 
-Fecha: COMPLETAR (corrida repetida antes del 2026-12-09 10:50, hora local -05:00). La
-primera corrida (2026-12-08, de las 21:16 a las 21:56, commit 61ed1fa) quedó reemplazada.
+Fecha: 2026-12-09 10:50, hora local -05:00. 
+La primera corrida (2026-12-08, de las 21:16 a las 21:56, commit 61ed1fa) quedó reemplazada.
 Equipo: mac-karen (resultados/equipos.csv): Apple A18 Pro, 6 núcleos (2 de rendimiento
 y 4 de eficiencia) y 6 hilos, sin hilos virtuales. Con p = 8, 12 y 16 hay más
 procesos o hilos que núcleos.
-Commit: COMPLETAR (el de main al lanzar make bench; c/, python/ y tools/ como en 4fe6648).
+Commit:4fe6648.
 Compiladores y bibliotecas: Apple clang 21.0.0 (secuencial de C y pthreads), gcc-16
 (Homebrew GCC 16.2.0, OpenMP), los dos con -std=gnu11 -O2; Open MPI 5.0.11 (mpirun
 --oversubscribe); Python 3.12.16, NumPy 2.5.5, Numba 0.68.1, mpi4py 4.1.2.

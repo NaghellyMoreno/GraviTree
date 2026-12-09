@@ -1,13 +1,13 @@
 GraviTree · Fase 6, escalado en pc1-karen
 =========================================
 
-Fecha: COMPLETAR (antes del 2026-12-09 10:52, hora local -05:00).
+Fecha: 2026-12-09 10:52, hora local -05:00.
 Equipo: pc1-karen (resultados/equipos.csv): AMD Ryzen 7 5700X, 8 núcleos y 16 hilos.
 Con p = 12 y 16 se usan los hilos virtuales; ningún p pasa de los 16 hilos.
-Sistema: COMPLETAR (Ubuntu o WSL2, versión, memoria).
-Commit: COMPLETAR (el de main al lanzar make bench).
-Compiladores y bibliotecas: COMPLETAR (gcc para la secuencial de C, OpenMP y pthreads,
-con -std=gnu11 -O2; versión de Open MPI; Python, NumPy, Numba y mpi4py).
+Sistema: Ubuntu.
+Commit: 8866c21.
+Compiladores y bibliotecas: gcc para la secuencial de C, OpenMP y pthreads,
+con -std=gnu11 -O2; versión de Open MPI; Python, NumPy, Numba y mpi4py.
 
 Comando
 -------
