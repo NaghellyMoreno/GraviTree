@@ -217,8 +217,24 @@ $(BUILD)/py/gravitree_mpi: Makefile
 		> $@
 	@chmod +x $@; echo "py: $@"
 
-bench:
-	@echo "bench: pendiente (se define cuando existan las versiones)"
+# make bench EQUIPO=<etiqueta de resultados/equipos.csv>: escalado de la fase 6 con
+# tools/medir_escalado.py (docs/ALGORITMO.md, «Escalado de la fase 6»). Se pueden cambiar
+# BENCH_VERSIONES, BENCH_P (las dos bases corren solo con p = 1), BENCH_N y BENCH_REPS;
+# por ejemplo, sin MPI: make bench EQUIPO=pc-camila BENCH_VERSIONES="base_c openmp pthreads".
+BENCH_VERSIONES ?= base_c openmp pthreads base_python multiprocessing mpi
+BENCH_P ?= 1 2 4 6 8 12 16
+BENCH_N ?= 200000
+BENCH_REPS ?= 3
+BIN_base_c := $(SECUENCIAL)
+BIN_openmp := $(OPENMP)
+BIN_pthreads := $(PTHREADS)
+BIN_base_python := $(BUILD)/py/gravitree_secuencial
+BIN_multiprocessing := $(BUILD)/py/gravitree_multiprocessing
+BIN_mpi := $(BUILD)/py/gravitree_mpi
+bench: secuencial openmp pthreads py
+	@test -n "$(EQUIPO)" || { echo "bench: falta EQUIPO=<etiqueta de resultados/equipos.csv>"; exit 2; }
+	@set -e; $(foreach v,$(BENCH_VERSIONES),$(PYTHON) tools/medir_escalado.py $(v) $(BIN_$(v)) \
+		--equipo "$(EQUIPO)" -n $(BENCH_N) --reps $(BENCH_REPS) $(if $(filter base_%,$(v)),,-p "$(BENCH_P)");)
 
 # web/resultados.html no puede leer archivos con file://: los CSV de resultados/
 # van empaquetados en web/resultados/datos.js. Sin CSV, la página usa datos de ejemplo.
