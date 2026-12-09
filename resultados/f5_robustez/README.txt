@@ -59,6 +59,46 @@ static frente a dynamic (una sola corrida; para el informe haría falta repetir)
 - OpenMP es más lento que pthreads en todo: es el compilador (gcc-16 frente a clang),
   no OpenMP (resultados/medicion_compilador/README.txt).
 
+En pc2-camila, con muestreo cada 0,1 s
+2026-12-09, commit 36af804. pc2-camila (resultados/equipos.csv): AMD Ryzen 5 5600X,
+6 núcleos y 12 hilos, en WSL2; gcc 15.2.0, Open MPI 5.0.10, Python 3.12.16.
+En vez de mirar el monitor, muestrear_cpu.py lee /proc/stat cada 0,1 s (lo mismo que
+dibuja htop, pero en un archivo y diez veces más seguido que el Monitor de Actividad)
+mientras bateria.sh corre los mismos cinco casos con p = 6, y además OpenMP con p = 12
+(los hilos). analizar.py resume (resumen_cpu.txt) y dibuja (figuras/):
+
+  bash resultados/f5_robustez/bateria.sh resultados/f5_robustez/datos
+  python resultados/f5_robustez/analizar.py resultados/f5_robustez/datos \
+      resultados/f5_robustez/figuras > resultados/f5_robustez/resumen_cpu.txt
+
+CPU ocupadas = suma de la ocupación de las 12 CPU en cada muestra, mientras corre el
+programa; «hilo parado» = muestras con menos de p − 0,5 CPU ocupadas; recorrido en
+segundos por paso, sin el paso 0 (de --timing):
+
+  cúmulos, p = 6      total    CPU ocupadas  hilo parado  recorrido
+  OpenMP dynamic      30,2 s   6,20          0 %          0,482 s
+  OpenMP static       35,2 s   5,46          30 %         0,564 s
+  pthreads            30,6 s   6,00          13 %         0,475 s
+  multiprocessing     40,6 s   5,77          14 %         1,210 s
+  MPI                 49,5 s   6,09          1 %          1,124 s + 0,338 s de comunicacion
+  (concentrado da lo mismo: static 29 % parado y recorrido 0,665 s frente a 0,589 s)
+
+- Con 0,1 s sí se ve el desbalance dentro de un paso: con static, dientes de sierra
+  que bajan a 2-4 CPU en cada paso (figuras/static_vs_dynamic_*.png); con dynamic, las
+  6 CPU llenas todo el tiempo. Aquí dynamic es más rápido en las dos distribuciones
+  (el recorrido tarda 17 % más con static en cúmulos y 13 % más en concentrado).
+- pthreads y multiprocessing llenan los núcleos en el recorrido, con bajas breves entre
+  fases (en multiprocessing, el proceso principal ordena y construye el árbol solo).
+- MPI, al 100 % por la espera activa en los colectivos. Su desbalance aparece en
+  comunicacion: comunicacion / (recorrido + comunicacion) = 0,23 en cúmulos y 0,24 en
+  concentrado, como predice resultados/medicion_balance_mpi/ para cúmulos con p = 6
+  (0,224).
+- Con p = 12, static tarda menos que dynamic (0,387 frente a 0,440 s por paso en
+  cúmulos); no se investigó por qué.
+- No se antepone mpirun a build/py/gravitree_mpi: ya hace «mpirun -n p» por dentro.
+  Con «mpirun -n 6 build/py/gravitree_mpi ... -p 6» se lanzan 36 procesos: esa corrida
+  (datos/v2doble_*.cpu.csv) tardó 235 s en cúmulos en vez de 49 s.
+
 2. Prueba sin conexión a internet
 ---------------------------------
 Con el Wi-Fi apagado, en mac-karen:
@@ -73,6 +113,33 @@ Con el Wi-Fi apagado, en mac-karen:
     python tools/verifica.py --input $G --acc <bin> --eps 0.01 --theta 0.5
   Las dos pasan con los mismos valores: mediana 3,861e-03 (< 1e-02), p99 1,930e-02 y
   máximo 5,239e-02 (informativos).
+
+Con la red apagada, en portatil-camila (resultados/equipos.csv: Intel Core i5-6300U, 2
+núcleos y 4 hilos), el 2026-12-09, con main actualizado antes de apagarla:
+- make clean && make test: 475 pruebas de Python pasan (8 min 59 s) y make test termina
+  con código 0, así que también pasan las de C, OpenMP y pthreads.
+- Las cinco versiones de CPU con el golden y p = 4 (secuencial de C, OpenMP, pthreads,
+  multiprocessing y MPI, este último con build/py/gravitree_mpi, sin mpirun delante):
+  todas terminan con código 0.
+- verifica.py sobre la secuencial (θ = 0,5, ε = 0,01): pasa con mediana 3,861e-03
+  (< 1e-02), el mismo valor que en mac-karen.
+- make web termina con código 0.
+- cuda/GraviTree_CUDA.ipynb, abierto en VS Code desde WSL sin red: se abre vacío. El
+  archivo tiene sus salidas (41 de las 42 celdas de código; la que no, es una
+  compilación sin advertencias). Pendiente: abrirlo con red, para descartar que falte el
+  servidor de VS Code en WSL o la extensión de Jupyter, y volver a probar sin red.
+
+En pc2-camila, en un espacio de red aislado de Linux en vez de apagar la red (sin_red.sh;
+salida en sin_red.log): solo existe la interfaz local, no hay DNS y cualquier conexión
+da «Network is unreachable». Corre sobre un clon limpio del repo (sin build/):
+- make test: 475 de Python, y las de C, OpenMP y pthreads, todo en verde.
+- Las cinco versiones de CPU con el golden y p = 4, y verifica.py (mediana 3,861e-03),
+  terminan bien. make web también.
+- web/index.html y web/resultados.html, abiertas en Edge con el tráfico de red
+  bloqueado: completas (figuras/web_sin_red_*.png).
+- Con solo «unshare -rn» se es root dentro y Open MPI se niega a correr como root: un
+  segundo unshare con --map-user devuelve el usuario normal.
+
 - Si la presentación es en otro equipo, se repite allí esta sección.
 - v5 (CUDA) necesita Colab y no corre sin conexión: lo que se presenta sin red es
   cuda/GraviTree_CUDA.ipynb ya ejecutado, con sus salidas.
