@@ -51,10 +51,13 @@ precision.csv  distribucion,precision,N,theta,segundos,error_p99,error_max: reco
                en la GPU (cudaEvent, una llamada, mediana de 5) y error relativo de
                |a| frente al núcleo en double sobre el mismo árbol. Las interacciones
                de las tres precisiones son iguales (el programa termina con 1 si no).
-../cuda_colab-t4_<dist>_<N>_p1.csv
+../escalado/colab-t4/cuda/cuda_colab-t4_<dist>_<N>_p1.csv
                el --timing (formato del contrato) de la repetición mediana de 3 por el
                total de los pasos 1 a 10, N = 20 000 y 200 000: lo que leen
-               tools/graficas.py y la web (figuras fases_colab-t4_*).
+               tools/graficas.py y la web (figuras fases_colab-t4_*). El cuaderno los
+               escribe en medicion_v5/ de Colab; en el repositorio van en
+               escalado/colab-t4/cuda/. Las repeticiones (medicion_v5/graficas/ en
+               Colab) no se guardaron.
 
 Resultado 1 · Asignación a warps (--no-ordenar)
 -----------------------------------------------
