@@ -97,15 +97,24 @@ Las filas informativas son las de energía con θ > 0 en cúmulos y concentrado,
 
 ## 4. Mediciones
 
-> **PENDIENTE (fase 6).** Equipo de medición: `resultados/equipos.csv` (núcleos físicos e hilos de cada equipo). Protocolo común: distribución uniforme y de cúmulos, N = 200 000, θ = 0,5, 10 pasos medidos (pasos 1 a 10; el paso 0 es el cálculo inicial de fuerzas), sin `--energy`, repetición mediana de 3. CSV con el nombre `<version>_<equipo>_<distribucion>_<N>_p<p>.csv` y las secuenciales como `base_c_…` y `base_python_…`. Figuras con `python tools/graficas.py resultados resultados/equipos.csv --salida docs/informe/figuras`.
+> **PENDIENTE (fase 6).** Equipo de medición: `resultados/equipos.csv` (núcleos físicos e hilos de cada equipo). Protocolo común: distribución uniforme y de cúmulos, N = 200 000, θ = 0,5, 10 pasos medidos (pasos 1 a 10; el paso 0 es el cálculo inicial de fuerzas), sin `--energy`, repetición mediana de 3, con la variante por defecto de cada versión (`compartida` en v1, `conteo` en v2, `dynamic` en v3).
+>
+> **Archivos.** `graficas.py` y `web/resultados.html` sacan del contenido del CSV la versión, el equipo, N, p y θ; del nombre, solo la distribución (`uniforme`, `cumulos` o `concentrado`) y el lenguaje de la secuencial (`base_c_…` o `base_python_…`). Leen solo el nivel superior de `resultados/` y promedian todos los archivos de una misma configuración. Por eso:
+>
+> - En `resultados/` va **un archivo por configuración**, la repetición mediana por tiempo total: `<version>_<equipo>_<distribucion>_<N>_p<p>.csv`, y las secuenciales `base_c_<equipo>_<distribucion>_<N>_p1.csv` y `base_python_<equipo>_<distribucion>_<N>_p1.csv`.
+> - Las tres repeticiones crudas van en `resultados/medicion_<equipo>/` como `…_p<p>_r<k>.csv`, con un `README.txt` (fecha, commit, compilador y variantes). Las herramientas no leen esa carpeta, así que no se mezclan con la mediana.
+> - Otras variantes (`local` en v1, `static` en v3) no van en `resultados/`: el CSV no dice cuál es y se mezclarían en un mismo punto.
+> - La etiqueta del equipo no lleva comas, espacios ni comillas (reglas de `tools/equipo.py`), ni las palabras sueltas `c`, `py` o `python`, que distinguen las dos bases.
+>
+> Figuras con `python tools/graficas.py resultados resultados/equipos.csv --salida docs/informe/figuras`.
 
-### 4.1 Escalado con 1, 2, 4 y 8 procesos o hilos
+### 4.1 Escalado con 1, 2, 4, 6, 8, 12 y 16 procesos o hilos
 
-> **PENDIENTE.** Tabla: tiempo por paso, speedup y eficiencia de v1 a v4 con p = 1, 2, 4 y 8, contra su p = 1 y contra la secuencial de su lenguaje. Figuras: `speedup_*.png` y `eficiencia_*.png`.
+> **PENDIENTE.** Tabla: tiempo por paso, speedup y eficiencia de v1 a v4 con p = 1, 2, 4, 6, 8, 12 y 16, contra su p = 1 y contra la secuencial de su lenguaje. Figuras: `speedup_*.png` y `eficiencia_*.png`.
 
 ### 4.2 Más procesos que núcleos
 
-> **PENDIENTE.** p = 6, 8, 12 y 16 en el equipo de 6 núcleos y 12 hilos: la curva entre los núcleos físicos y los hilos virtuales, y por encima de los hilos. v2 necesita `--oversubscribe` (Open MPI) para lanzar más procesos que núcleos.
+> **PENDIENTE.** Los mismos p, leídos según los núcleos e hilos de cada equipo (`resultados/equipos.csv`): la curva hasta los núcleos físicos, entre los núcleos y los hilos virtuales, y por encima de los hilos (en `pc1-karen`, 8 núcleos y 16 hilos, p = 12 queda entre los dos y p = 16 en los hilos). v2 necesita `--oversubscribe` (Open MPI) para lanzar más procesos que núcleos.
 
 ### 4.3 Desglose por fase en la GPU
 
