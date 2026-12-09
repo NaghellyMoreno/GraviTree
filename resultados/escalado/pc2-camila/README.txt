@@ -22,10 +22,12 @@ Protocolo de la sección 4 del informe: uniforme y cúmulos, N = 200 000, semill
 
 Archivos
 --------
-- Aquí: las 180 repeticiones (<version>_<dist>_200000_p<p>_r<k>.csv, k = 0, 1, 2).
-  Ninguna corrida falló. No se guardó la salida de make (no hay bench.log).
-- En resultados/: las 60 medianas (<version>_pc2-camila_<dist>_200000_p<p>.csv), lo que
-  leen tools/graficas.py y la web.
+- Aquí: una carpeta por versión (base_c, base_python, mpi, multiprocessing, openmp y
+  pthreads). No se guardó la salida de make (no hay bench.log).
+- En cada <version>/: sus medianas (<version>_pc2-camila_<dist>_200000_p<p>.csv), lo que
+  leen tools/graficas.py y la web, y en <version>/repeticiones/ sus repeticiones
+  (<version>_<dist>_200000_p<p>_r<k>.csv, k = 0, 1, 2); 180 en total. Ninguna corrida
+  falló.
 
 Tiempo total de los pasos 1 a 10 (mediana) y speedup frente a su p = 1
 ------------------------------------------------------------------------
