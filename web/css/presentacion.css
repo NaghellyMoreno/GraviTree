@@ -1,0 +1,70 @@
+/* presentacion.css · Estilos de web/index.html.
+ * --deep, --mid, --sea y --soft vienen de marca/paleta.css (la copia `make web`).
+ * Cada <section class="lamina"> ocupa la pantalla: es una diapositiva de la sustentación. */
+:root { color-scheme: light; --bg: #fff; --ink: #0d3440; --line: #d3e6ea; --mute: #4a727c; }
+* { box-sizing: border-box; min-width: 0; }
+html { scroll-snap-type: y mandatory; scroll-behavior: smooth; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 18px/1.55 Inter, system-ui, sans-serif; }
+h1, h2, h3 { font-family: Sora, Inter, sans-serif; letter-spacing: -.02em; line-height: 1.12; margin: 0; }
+code { font: .85em ui-monospace, Menlo, monospace; background: var(--soft); padding: 1px 6px; border-radius: 4px; }
+a { color: var(--deep); }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+
+/* ---------- láminas ---------- */
+.lamina { min-height: 100vh; scroll-snap-align: start; display: grid; align-content: center; gap: 22px;
+  max-width: 1180px; margin: 0 auto; padding: 56px max(5vw, 20px); border-top: 6px solid var(--soft); }
+.lamina > h2 { font-size: clamp(28px, 3.6vw, 44px); color: var(--deep); }
+.lamina > h2 small { display: block; font: 600 15px Inter, sans-serif; letter-spacing: .08em; text-transform: uppercase; color: var(--mid); margin-bottom: 8px; }
+.lamina p { margin: 0; max-width: 70ch; }
+.lead { font-size: clamp(19px, 1.9vw, 23px); color: var(--ink); }
+.mute { color: var(--mute); }
+.dos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); gap: 28px 40px; align-items: center; }
+ul.puntos { margin: 0; padding-left: 22px; display: grid; gap: 8px; }
+ul.puntos li::marker { color: var(--mid); }
+svg { max-width: 100%; height: auto; }
+svg text { font-family: Inter, sans-serif; }
+
+/* ---------- portada ---------- */
+.portada { text-align: center; justify-items: center; border-top-color: var(--deep); }
+.portada img { width: clamp(110px, 16vw, 170px); height: auto; }
+.portada h1 { font-size: clamp(48px, 8vw, 92px); }
+.portada h1 span:first-child { color: var(--deep); }
+.portada h1 span:last-child { color: var(--mid); }
+.portada .lead { max-width: 46ch; }
+.boton { display: inline-flex; align-items: center; min-height: 48px; padding: 0 20px; border-radius: 12px;
+  background: var(--deep); color: #fff; font: 600 16px Inter, sans-serif; text-decoration: none; }
+.boton.sec { background: #fff; color: var(--deep); border: 1px solid var(--sea); }
+.botones { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }
+
+/* ---------- cifras y tarjetas ---------- */
+.cifras { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 16px; }
+.cifra { border: 1px solid var(--sea); border-radius: 14px; padding: 16px 18px; display: grid; gap: 4px; }
+.cifra b { font: 700 clamp(26px, 3vw, 36px) Sora, sans-serif; color: var(--deep); font-variant-numeric: tabular-nums; }
+.cifra span { font-size: 15px; color: var(--mute); }
+.versiones { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; }
+@media (max-width: 900px) { .versiones { grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); } }
+.version { border: 1px solid var(--sea); border-radius: 14px; padding: 14px 16px; display: grid; gap: 6px; align-content: start; font-size: 15px; }
+.version h3 { font-size: 20px; color: var(--deep); }
+.version .tec { font-size: 13px; color: var(--mute); }
+.version p { color: var(--ink); }
+
+/* ---------- tablas ---------- */
+table { border-collapse: collapse; font-size: 16px; width: 100%; }
+th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { color: var(--mute); font-weight: 600; font-size: 14px; }
+td.n { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ok { color: var(--mid); font-weight: 700; }
+.tabla { overflow-x: auto; }
+
+/* ---------- navegación ---------- */
+.nav { position: fixed; right: 16px; bottom: 16px; display: flex; gap: 6px; align-items: center;
+  background: #fff; border: 1px solid var(--sea); border-radius: 999px; padding: 4px 6px 4px 14px; font-size: 14px; color: var(--mute); }
+.nav button { width: 36px; height: 36px; border-radius: 50%; border: 0; background: var(--soft); color: var(--deep); font-size: 16px; cursor: pointer; }
+.nav button:focus-visible, .boton:focus-visible { outline: 3px solid var(--sea); outline-offset: 2px; }
+.nav span { font-variant-numeric: tabular-nums; min-width: 4.2em; }
+
+@media print {
+  html { scroll-snap-type: none; }
+  .nav { display: none; }
+  .lamina { min-height: auto; break-after: page; }
+}

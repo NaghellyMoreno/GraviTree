@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GraviTree · Presentación</title>
+<!-- Sin recursos de internet: la sustentación es sin conexión. marca/ la llena `make web`.
+     El script es clásico (no módulo) para que funcione al abrir el archivo con file://.
+     Las cifras salen de docs/PLAN_DESARROLLO.md (sección 8) y docs/ALGORITMO.md. -->
+<link rel="stylesheet" href="marca/paleta.css">
+<link rel="stylesheet" href="css/presentacion.css">
+</head>
+<body>
+
+<main>
+
+<!-- 1 · Portada -->
+<section class="lamina portada" id="portada" aria-label="Portada">
+  <img src="marca/gravitree-icono.svg" alt="Logo de GraviTree" width="170" height="170">
+  <h1><span>Gravi</span><span>Tree</span></h1>
+  <p class="lead">Simulación gravitacional de N cuerpos con Barnes-Hut, en cinco versiones paralelas que comparten un mismo algoritmo base.</p>
+  <p class="mute">Karen Moreno · Camila Giraldo</p>
+  <div class="botones">
+    <a class="boton" href="#problema">Empezar</a>
+    <a class="boton sec" href="resultados.html">Resultados medidos</a>
+  </div>
+  <p class="mute" style="font-size:14px">Flechas o barra espaciadora para avanzar.</p>
+</section>
+
+<!-- 2 · El problema -->
+<section class="lamina" id="problema" aria-labelledby="t-problema">
+  <h2 id="t-problema"><small>El problema</small>Cada partícula atrae a todas las demás</h2>
+  <div class="cifras">
+    <div class="cifra"><b>20 000 – 200 000</b><span>partículas por simulación</span></div>
+    <div class="cifra"><b>≈ 2·10¹⁰</b><span>pares por paso con la suma directa y N = 200 000: O(N²)</span></div>
+    <div class="cifra"><b>O(N log N)</b><span>con Barnes-Hut: un grupo lejano cuenta como una sola masa</span></div>
+  </div>
+  <div class="dos">
+    <ul class="puntos">
+      <li>El espacio se divide en un <b>octree</b>: cada celda guarda su masa y su centro de masa.</li>
+      <li>Una celda se acepta como una sola masa si <code>lado² &lt; θ²·r²</code>; si no, se abre y se miran sus hijos.</li>
+      <li><b>θ = 0</b> no acepta ninguna celda: es la suma directa, y sirve para verificar.</li>
+      <li>Una celda que contiene a la propia partícula nunca se acepta (con θ &gt; 1/√3 se atraería a sí misma).</li>
+    </ul>
+    <svg viewBox="0 0 360 260" role="img" aria-label="Una celda lejana se aproxima por su centro de masa">
+      <rect x="200" y="20" width="140" height="140" fill="#EBF4F6" stroke="#7AB2B2"/>
+      <circle cx="230" cy="55" r="5" fill="#088395"/><circle cx="300" cy="45" r="5" fill="#088395"/>
+      <circle cx="250" cy="120" r="5" fill="#088395"/><circle cx="315" cy="130" r="5" fill="#088395"/>
+      <circle cx="275" cy="88" r="9" fill="none" stroke="#09637E" stroke-width="3"/>
+      <text x="290" y="182" font-size="14" fill="#4a727c" text-anchor="middle">celda de lado ℓ</text>
+      <circle cx="40" cy="220" r="8" fill="#0d3440"/>
+      <text x="40" y="248" font-size="14" fill="#0d3440" text-anchor="middle">partícula i</text>
+      <line x1="48" y1="214" x2="266" y2="94" stroke="#09637E" stroke-width="2" stroke-dasharray="6 5"/>
+      <text x="150" y="140" font-size="16" fill="#09637E">r</text>
+      <text x="40" y="40" font-size="15" fill="#0d3440">ℓ² &lt; θ²·r² ⇒</text>
+      <text x="40" y="60" font-size="15" fill="#0d3440">una sola masa</text>
+    </svg>
+  </div>
+</section>
+
+<!-- 3 · Algoritmo base -->
+<section class="lamina" id="algoritmo" aria-labelledby="t-algoritmo">
+  <h2 id="t-algoritmo"><small>Algoritmo base</small>Ordenar por Morton para que cada celda sea un tramo</h2>
+  <div class="dos">
+    <div style="display:grid;gap:14px">
+      <ul class="puntos">
+        <li><b>Morton:</b> 21 bits por eje intercalados en una clave de 63 bits. Partículas cercanas quedan seguidas en el arreglo.</li>
+        <li><b>Árbol por niveles:</b> una celda es un tramo contiguo <code>[inicio, inicio + cuenta)</code> del arreglo ordenado; sus hijos son subtramos. Sin punteros, en arreglos planos.</li>
+        <li><b>Sumas prefijas</b> de <code>m</code> y <code>m·x</code>: masa y centro de masa de cualquier tramo en O(1).</li>
+        <li><b>Recorrido sin recursión</b> con el puntero <code>siguiente</code>: se traduce igual a C, Python y CUDA.</li>
+      </ul>
+    </div>
+    <svg viewBox="0 0 400 320" role="img" aria-label="Curva Z de Morton en una cuadrícula de 4 por 4 y celdas como tramos del arreglo">
+      <g transform="translate(20,10)">
+        <g fill="none" stroke="#d3e6ea">
+          <rect x="0" y="0" width="160" height="160"/>
+          <path d="M40 0V160M80 0V160M120 0V160M0 40H160M0 80H160M0 120H160"/>
+        </g>
+        <path d="M80 0V160M0 80H160" stroke="#7AB2B2" stroke-width="2"/>
+        <polyline fill="none" stroke="#088395" stroke-width="2.5" stroke-linejoin="round"
+          points="20,20 60,20 20,60 60,60 100,20 140,20 100,60 140,60 20,100 60,100 20,140 60,140 100,100 140,100 100,140 140,140"/>
+        <circle cx="20" cy="20" r="4" fill="#0d3440"/><circle cx="140" cy="140" r="4" fill="#0d3440"/>
+        <text x="80" y="182" font-size="13" fill="#4a727c" text-anchor="middle">curva Z (2D; en 3D, 8 octantes)</text>
+      </g>
+      <g transform="translate(10,235)" font-size="13" text-anchor="middle">
+        <g fill="#EBF4F6" stroke="#7AB2B2">
+          <rect x="0" y="0" width="46" height="30"/><rect x="46" y="0" width="46" height="30"/><rect x="92" y="0" width="46" height="30"/><rect x="138" y="0" width="46" height="30"/>
+          <rect x="184" y="0" width="46" height="30"/><rect x="230" y="0" width="46" height="30"/><rect x="276" y="0" width="46" height="30"/><rect x="322" y="0" width="46" height="30"/>
+        </g>
+        <g fill="#0d3440"><text x="23" y="20">0</text><text x="69" y="20">0</text><text x="115" y="20">0</text><text x="161" y="20">1</text><text x="207" y="20">1</text><text x="253" y="20">2</text><text x="299" y="20">3</text><text x="345" y="20">3</text></g>
+        <g fill="none" stroke="#09637E" stroke-width="2">
+          <path d="M3 38v8h132v-8"/><path d="M141 38v8h86v-8"/><path d="M233 38v8h40v-8"/><path d="M279 38v8h86v-8"/>
+        </g>
+        <g fill="#09637E"><text x="69" y="64">[0, 3)</text><text x="184" y="64">[3, 5)</text><text x="253" y="64">[5, 6)</text><text x="322" y="64">[6, 8)</text></g>
+        <text x="184" y="-8" fill="#4a727c">cuadrante de cada partícula · celdas del nivel 1 = tramos</text>
+      </g>
+    </svg>
+  </div>
+</section>
+
+<!-- 4 · Un paso de simulación -->
+<section class="lamina" id="paso" aria-labelledby="t-paso">
+  <h2 id="t-paso"><small>Un paso de tiempo</small>Leapfrog kick–drift–kick, fase por fase</h2>
+  <svg viewBox="0 0 960 170" role="img" aria-label="Un paso: medio kick, drift, ordenar, construir el árbol, aceleraciones y medio kick">
+    <defs><marker id="fl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#7AB2B2"/></marker></defs>
+    <g font-size="15" text-anchor="middle">
+      <g stroke="#7AB2B2" stroke-width="2" marker-end="url(#fl)">
+        <line x1="160" y1="60" x2="174" y2="60"/><line x1="316" y1="60" x2="330" y2="60"/><line x1="472" y1="60" x2="486" y2="60"/>
+        <line x1="628" y1="60" x2="642" y2="60"/><line x1="784" y1="60" x2="798" y2="60"/>
+      </g>
+      <g stroke="#7AB2B2">
+        <rect x="20" y="30" width="140" height="60" rx="10" fill="#EBF4F6"/><rect x="176" y="30" width="140" height="60" rx="10" fill="#EBF4F6"/>
+        <rect x="332" y="30" width="140" height="60" rx="10" fill="#09637E"/><rect x="488" y="30" width="140" height="60" rx="10" fill="#09637E"/>
+        <rect x="644" y="30" width="140" height="60" rx="10" fill="#088395"/><rect x="800" y="30" width="140" height="60" rx="10" fill="#EBF4F6"/>
+      </g>
+      <g fill="#0d3440" font-weight="600"><text x="90" y="65">½ kick</text><text x="246" y="65">drift</text><text x="870" y="65">½ kick</text></g>
+      <g fill="#fff" font-weight="600"><text x="402" y="65">ordenar</text><text x="558" y="65">construir_arbol</text><text x="714" y="65">aceleraciones</text></g>
+      <g fill="#4a727c" font-size="13"><text x="90" y="116">integracion</text><text x="246" y="116">integracion</text><text x="402" y="116">orden</text>
+        <text x="558" y="116">construccion</text><text x="714" y="116">recorrido</text><text x="870" y="116">integracion</text></g>
+      <text x="480" y="156" font-size="13" fill="#4a727c">debajo: la fase con que se mide cada llamada en el CSV de --timing</text>
+    </g>
+  </svg>
+  <ul class="puntos">
+    <li><code>simulacion</code> es dueña del bucle y llama al puerto <code>Motor</code>; ninguna versión escribe su propio leapfrog.</li>
+    <li>Cada llamada se cronometra por separado: así sale el desglose por fase de todas las versiones, GPU incluida.</li>
+    <li>La comunicación interna (MPI, PCIe en CUDA) se resta de su fase y va en <code>comunicacion</code>.</li>
+  </ul>
+</section>
+
+<!-- 5 · Arquitectura -->
+<section class="lamina" id="arquitectura" aria-labelledby="t-arquitectura">
+  <h2 id="t-arquitectura"><small>Arquitectura limpia</small>Paralelizar es repartir rangos, no reescribir el algoritmo</h2>
+  <div class="dos">
+    <svg viewBox="0 0 420 300" role="img" aria-label="Capas: dominio en el centro, aplicación alrededor y, por fuera, adaptadores y versiones">
+      <g text-anchor="middle" font-size="15">
+        <rect x="10" y="10" width="400" height="280" rx="18" fill="#EBF4F6" stroke="#7AB2B2"/>
+        <line x1="210" y1="18" x2="210" y2="52" stroke="#7AB2B2"/>
+        <rect x="60" y="62" width="300" height="214" rx="16" fill="#7AB2B2"/>
+        <rect x="105" y="112" width="210" height="150" rx="12" fill="#09637E"/>
+        <text x="110" y="34" fill="#0d3440" font-weight="600">Adaptadores</text>
+        <text x="110" y="52" fill="#4a727c" font-size="13">archivos, CSV, CLI</text>
+        <text x="310" y="34" fill="#0d3440" font-weight="600">Versiones</text>
+        <text x="310" y="52" fill="#4a727c" font-size="13">secuencial, v1 a v5</text>
+        <text x="210" y="92" fill="#0d3440" font-weight="600">Aplicación · simulacion, Motor</text>
+        <text x="210" y="172" fill="#fff" font-weight="600">Dominio</text>
+        <text x="210" y="196" fill="#fff" font-size="13">física, Morton, árbol,</text>
+        <text x="210" y="214" fill="#fff" font-size="13">recorrido · funciones puras</text>
+        <text x="210" y="238" fill="#EBF4F6" font-size="12">no depende de nada</text>
+      </g>
+    </svg>
+    <ul class="puntos">
+      <li><b>Regla de dependencias:</b> el dominio no sabe si corre con procesos, hilos, MPI o una GPU. No abre archivos ni crea hilos.</li>
+      <li>Toda función pesada del dominio recibe un rango <code>[desde, hasta)</code>: una versión paralela solo decide quién hace qué rango.</li>
+      <li>El dominio existe dos veces con los mismos nombres: en C (OpenMP, pthreads y, traducido, CUDA) y en Python con Numba (multiprocessing y MPI).</li>
+      <li>Cada versión implementa el puerto <code>Motor</code>: <code>iniciar</code>, <code>ordenar</code>, <code>construir_arbol</code>, <code>aceleraciones</code>, <code>kick</code>, <code>drift</code>, <code>reunir</code>, <code>cerrar</code>.</li>
+    </ul>
+  </div>
+</section>
+
+<!-- 6 · Las cinco versiones -->
+<section class="lamina" id="versiones" aria-labelledby="t-versiones">
+  <h2 id="t-versiones"><small>Las cinco versiones</small>Un algoritmo, cinco modelos de paralelismo</h2>
+  <div class="versiones">
+    <article class="version"><h3>v1</h3><span class="tec">Python · multiprocessing</span>
+      <p>El árbol se construye una vez y los procesos lo leen desde <code>SharedMemory</code>. <code>Pool</code> creado una sola vez; trozos en orden Morton.</p>
+      <p class="mute">Estrategia elegida midiendo: <code>--estrategia compartida</code>, frente a <code>local</code> y <code>mensajes</code>.</p></article>
+    <article class="version"><h3>v2</h3><span class="tec">Python · MPI (mpi4py)</span>
+      <p>Cada proceso toma un tramo de la curva Morton y recibe solo el <b>árbol esencial</b> (LET) que necesita, con <code>Alltoallv</code>.</p>
+      <p class="mute">El árbol no se replica: la LET cuesta entre 6,5 % y 30 % de los bytes de los árboles remotos.</p></article>
+    <article class="version"><h3>v3</h3><span class="tec">C · OpenMP</span>
+      <p><code>parallel for</code> sobre los rangos de Morton, radix, sumas prefijas, niveles del árbol y fuerzas.</p>
+      <p class="mute"><code>--schedule static|dynamic</code> para balancear la carga.</p></article>
+    <article class="version"><h3>v4</h3><span class="tec">C · pthreads</span>
+      <p>Los mismos rangos repartidos a mano: hilos creados una vez, barrera propia con mutex y variable de condición, cola de trozos con contador atómico.</p>
+      <p class="mute">macOS no trae <code>pthread_barrier_t</code>. Revisada con <code>-fsanitize=thread</code>.</p></article>
+    <article class="version"><h3>v5</h3><span class="tec">CUDA · Colab (T4)</span>
+      <p>Un kernel por función de rango, <code>thrust</code> para ordenar y recorrido sin recursión. Partículas en orden Morton para que los hilos de un warp recorran casi el mismo árbol.</p>
+      <p class="mute">Kernel de fuerzas en precisión mixta; <code>--block</code> y <code>--ordenar/--no-ordenar</code>.</p></article>
+  </div>
+</section>
+
+<!-- 7 · Verificación -->
+<section class="lamina" id="verificacion" aria-labelledby="t-verificacion">
+  <h2 id="t-verificacion"><small>Verificación</small>Correcto contra la suma directa y contra la secuencial</h2>
+  <div class="dos" style="align-items:start">
+    <div style="display:grid;gap:12px">
+      <p>Criterios fijados con la matriz distribución × θ × p, igual para las cinco versiones:</p>
+      <ul class="puntos">
+        <li><b>Aceleraciones</b> del paso 0 frente a la suma directa: con θ = 0, error máximo &lt; 10⁻¹⁰ (10⁻⁵ en CUDA); con θ &gt; 0, la mediana bajo un límite que crece con θ.</li>
+        <li><b>Energía:</b> max |E<sub>t</sub> − E<sub>0</sub>| / |E<sub>0</sub>| &lt; 10⁻³, con dt ≤ ¼·√(ε³/(G·M)).</li>
+        <li><b>Frente a la secuencial:</b> bit a bit con θ = 0 o p = 1; con θ &gt; 0 y p &gt; 1, el p99 de la diferencia &lt; 10⁻¹⁰.</li>
+      </ul>
+    </div>
+    <div class="tabla">
+      <table>
+        <thead><tr><th>Versión</th><th>Resultado de su matriz</th></tr></thead>
+        <tbody>
+          <tr><td>v1 multiprocessing</td><td><span class="ok">423 pasan · 0 fallan</span>; diferencia 0 frente a la secuencial</td></tr>
+          <tr><td>v2 MPI</td><td><span class="ok">114 pasan · 0 fallan</span> con p = 1, 2 y 4</td></tr>
+          <tr><td>v3 OpenMP · v4 pthreads</td><td><span class="ok">144 comparaciones bit a bit</span> con θ = 0 o p = 1; p99 ≤ 9,1·10⁻¹³ con p &gt; 1</td></tr>
+          <tr><td>v5 CUDA</td><td><span class="ok">60 pasan · 0 fallan</span>; p99 al menos 64× bajo el límite de <code>float</code></td></tr>
+        </tbody>
+      </table>
+      <p class="mute" style="font-size:14px;margin-top:10px">Las filas restantes de cada matriz son informativas (energía con θ &gt; 0 en las distribuciones densas). Detalle: <code>docs/PLAN_DESARROLLO.md</code>, sección 8, y <code>resultados/verificacion_*.csv</code>.</p>
+    </div>
+  </div>
+</section>
+
+<!-- 8 · Resultados -->
+<section class="lamina" id="resultados" aria-labelledby="t-resultados">
+  <h2 id="t-resultados"><small>Medición</small>¿Dónde se aplanan las curvas?</h2>
+  <ul class="puntos">
+    <li>Speedup y eficiencia con p = 1, 2, 4, 6, 8, 12 y 16 en equipos de 6 núcleos y 12 hilos: núcleos físicos frente a hilos virtuales.</li>
+    <li>Desglose por fase (<code>orden</code>, <code>construccion</code>, <code>recorrido</code>, <code>integracion</code>, <code>comunicacion</code>): la fracción secuencial y el ancho de banda de memoria.</li>
+    <li>En la GPU, el tiempo de cada kernel y el costo de la precisión mixta frente a todo en <code>float</code>.</li>
+  </ul>
+  <p>Las gráficas se leen de los CSV de <code>resultados/</code> y se pueden filtrar por equipo, distribución, N y θ.</p>
+  <div class="botones" style="justify-content:start"><a class="boton" href="resultados.html">Abrir la página de resultados</a></div>
+</section>
+
+<!-- 9 · Demostración -->
+<section class="lamina" id="demo" aria-labelledby="t-demo">
+  <h2 id="t-demo"><small>Demostración</small>Mismo contrato para las cinco versiones</h2>
+  <div class="dos" style="align-items:start">
+    <pre style="margin:0;overflow-x:auto;background:var(--soft);border-radius:12px;padding:16px;font:14px/1.6 ui-monospace,Menlo,monospace"><code style="background:none;padding:0">make secuencial openmp pthreads py
+python tools/genera.py --dist cumulos -n 2000 \
+    --output data/cumulos_2000.txt
+build/omp/gravitree_openmp \
+    --input data/cumulos_2000.txt -p 4 \
+    --theta 0.5 --schedule dynamic \
+    --dt 0.00025 --dump-acc acc.bin
+python tools/verifica.py \
+    --input data/cumulos_2000.txt \
+    --acc acc.bin --eps 0.01 --theta 0.5</code></pre>
+    <div class="tabla">
+      <table>
+        <thead><tr><th>Qué se cambia en vivo</th><th>Opción</th></tr></thead>
+        <tbody>
+          <tr><td>Criterio de apertura</td><td><code>--theta</code> (todas)</td></tr>
+          <tr><td>Estrategia para el árbol</td><td><code>--estrategia</code> (v1)</td></tr>
+          <tr><td>Particionado del espacio</td><td><code>--particion conteo</code> (v2)</td></tr>
+          <tr><td>Reparto de la carga</td><td><code>--schedule</code> (v3), <code>--chunk</code> (v4)</td></tr>
+          <tr><td>Partículas por warp</td><td><code>--block</code>, <code>--ordenar/--no-ordenar</code> (v5)</td></tr>
+        </tbody>
+      </table>
+      <p class="mute" style="font-size:14px;margin-top:10px">Entrada <code>x y z vx vy vz m</code>; salidas <code>--dump-acc</code> (en el orden del archivo), <code>--energy</code> y <code>--timing</code>.</p>
+    </div>
+  </div>
+</section>
+
+<!-- 10 · Cierre -->
+<section class="lamina portada" id="cierre" aria-label="Cierre">
+  <img src="marca/gravitree-horizontal.svg" alt="GraviTree" style="width:min(100%,420px)">
+  <p class="lead">Un algoritmo base con funciones por rango, cinco formas de repartir esos rangos y la misma verificación para todas.</p>
+  <div class="botones">
+    <a class="boton" href="resultados.html">Resultados</a>
+    <a class="boton sec" href="#portada">Volver al inicio</a>
+  </div>
+  <p class="mute">Karen Moreno · Camila Giraldo</p>
+</section>
+
+</main>
+
+<nav class="nav" aria-label="Láminas">
+  <span id="contador" aria-live="polite">1 / 10</span>
+  <button id="anterior" type="button" aria-label="Lámina anterior">↑</button>
+  <button id="siguiente" type="button" aria-label="Lámina siguiente">↓</button>
+</nav>
+
+<script src="js/presentacion.js"></script>
+</body>
+</html>
