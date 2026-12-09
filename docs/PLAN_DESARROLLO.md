@@ -201,7 +201,7 @@ Cada fase termina con un criterio de salida verificable y una etiqueta en git. L
 
 ### Fase 6 · Medición y análisis
 
-- Escalado con p = 1, 2, 4, 6, 8, 12 y 16 en los equipos de escritorio (6 núcleos y 12 hilos), incluido el efecto de usar más procesos que núcleos.
+- Escalado con p = 1, 2, 4, 6, 8, 12 y 16 en los equipos de escritorio, con sus núcleos e hilos en `resultados/equipos.csv` (`pc1-karen`: 8 núcleos y 16 hilos), incluido el efecto de usar más procesos que núcleos.
 - Desglose por fase en la GPU, y el costo de la precisión mixta del kernel de fuerzas de v5 frente a todo en `float` (sección 8).
 - Gráficas de speedup, eficiencia y fases con `tools/graficas.py` y la página `web/resultados.html`.
 - Análisis de dónde se aplanan las curvas: núcleos físicos frente a hilos virtuales, ancho de banda de memoria y fracción secuencial.
