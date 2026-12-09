@@ -230,7 +230,7 @@ reunir (si existe)                                  # comunicacion
 cerrar()
 ```
 
-`simulacion` revisa `reunir != NULL` (o `is not None`) antes de llamarla; no pregunta qué versión es. Por la misma revisión, cuando `reunir` existe y la energía se calcula con árbol (N > `ENERGIA_N_DIRECTA`), el potencial usa un árbol nuevo de las partículas reunidas y no el árbol del paso, que en MPI es solo el local del proceso 0 (ver `docs/ALGORITMO.md`, módulo 12). Vale también en CUDA, donde el árbol que arma `cuda_reunir` para la energía queda redundante.
+`simulacion` revisa `reunir != NULL` (o `is not None`) antes de llamarla; no pregunta qué versión es. Por la misma revisión, cuando `reunir` existe y la energía se calcula con árbol (N > `ENERGIA_N_DIRECTA`), el potencial usa un árbol nuevo de las partículas reunidas y no el árbol del paso, que en MPI es solo el local del proceso 0 (ver `docs/ALGORITMO.md`, módulo 12). Vale también en CUDA: `cuda_reunir` baja las claves, `perm` y la caja que necesita ese árbol, y no arma uno propio.
 
 **Filas de `--timing`.** Cinco por paso, una por fase y en el orden de `medicion_nombre`, con `comunicacion` en 0 si no hubo. `paso = 0` es el cálculo inicial (sin *kick*, así que su `integracion` es 0) y `1..steps` son los demás. El `reunir` final se suma a la `comunicacion` del último paso, por eso las filas de un paso se escriben al empezar el siguiente.
 
