@@ -52,6 +52,20 @@ def test_empaqueta_escalado_por_equipo_y_version_pero_no_las_repeticiones(tmp_pa
     assert archivos == ["equipos.csv", "mpi_pc1_cumulos_200000_p4.csv"]
 
 
+def test_no_empaqueta_los_resumenes_de_verificacion(tmp_path):
+    # verificacion_<version>.csv lo escribe tools/matriz_verificacion.sh: no son tiempos, y
+    # la página los mostraría como avisos de columnas faltantes.
+    (tmp_path / "equipos.csv").write_text("equipo\npc1\n", encoding="utf-8")
+    (tmp_path / "verificacion_openmp.csv").write_text(
+        "version,distribucion,theta\nopenmp,uniforme,0.5\n", encoding="utf-8"
+    )
+    (tmp_path / "openmp_pc1_uniforme.csv").write_text("version\nopenmp\n", encoding="utf-8")
+    salida = tmp_path / "datos.js"
+    assert web_datos.empaquetar(tmp_path, salida) == 2
+    archivos = [d["archivo"] for d in leer(salida)]
+    assert archivos == ["equipos.csv", "openmp_pc1_uniforme.csv"]
+
+
 def test_sin_csv_escribe_lista_vacia(tmp_path):
     salida = tmp_path / "datos.js"
     assert web_datos.empaquetar(tmp_path, salida) == 0

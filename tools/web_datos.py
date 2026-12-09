@@ -9,7 +9,8 @@ dentro de una variable global:
 El nombre del archivo viaja con el texto porque de él salen la distribución y el
 lenguaje de la versión secuencial (ver web/js/modelo.js). Empaqueta los mismos archivos
 que lee tools/graficas.py: los *.csv de la carpeta y los de escalado/<equipo>/<version>/,
-no los de repeticiones/ ni los de otras subcarpetas.
+no los de repeticiones/ ni los de otras subcarpetas. Tampoco los verificacion_<version>.csv
+de tools/matriz_verificacion.sh: no son tiempos, y la página los mostraría como avisos.
 
 Uso:
     python tools/web_datos.py resultados web/resultados/datos.js
@@ -24,7 +25,8 @@ from pathlib import Path
 def empaquetar(carpeta, salida):
     """Escribe `salida` con los CSV de `carpeta` y de sus medianas; devuelve cuántos."""
     carpeta = Path(carpeta)
-    archivos = sorted(carpeta.glob("*.csv")) + sorted(carpeta.glob("escalado/*/*/*.csv"))
+    sueltos = [a for a in sorted(carpeta.glob("*.csv")) if not a.name.startswith("verificacion_")]
+    archivos = sueltos + sorted(carpeta.glob("escalado/*/*/*.csv"))
     datos = [{"archivo": a.name, "texto": a.read_text(encoding="utf-8")} for a in archivos]
     # "</" escapado: el texto nunca puede cerrar el <script> que lo carga.
     contenido = json.dumps(datos, ensure_ascii=False, indent=1).replace("</", "<\\/")
