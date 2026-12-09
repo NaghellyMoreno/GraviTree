@@ -6,7 +6,9 @@
 <title>GraviTree · Presentación</title>
 <!-- Sin recursos de internet: la sustentación es sin conexión. marca/ la llena `make web`.
      El script es clásico (no módulo) para que funcione al abrir el archivo con file://.
-     Las cifras salen de docs/PLAN_DESARROLLO.md (sección 8) y docs/ALGORITMO.md. -->
+     Las cifras salen de docs/PLAN_DESARROLLO.md (sección 8) y docs/ALGORITMO.md.
+     Sustentación de 20 minutos: data-min es el tiempo de cada lámina (suman 19,5) y el
+     reloj del control lo compara. F5 o P: modo presentación; ? muestra las teclas. -->
 <link rel="stylesheet" href="marca/paleta.css">
 <link rel="stylesheet" href="css/presentacion.css">
 </head>
@@ -15,7 +17,7 @@
 <main>
 
 <!-- 1 · Portada -->
-<section class="lamina portada" id="portada" aria-label="Portada">
+<section class="lamina portada" id="portada" data-min="0.5" aria-label="Portada">
   <img src="marca/gravitree-icono.svg" alt="Logo de GraviTree" width="170" height="170">
   <h1><span>Gravi</span><span>Tree</span></h1>
   <p class="lead">Simulación gravitacional de N cuerpos con Barnes-Hut, en cinco versiones paralelas que comparten un mismo algoritmo base.</p>
@@ -24,11 +26,11 @@
     <a class="boton" href="#problema">Empezar</a>
     <a class="boton sec" href="resultados.html">Resultados medidos</a>
   </div>
-  <p class="mute" style="font-size:14px">Flechas o barra espaciadora para avanzar.</p>
+  <p class="mute" style="font-size:14px">F5 o P: modo presentación · flechas, Av Pág o el presentador para avanzar · ? teclas</p>
 </section>
 
 <!-- 2 · El problema -->
-<section class="lamina" id="problema" aria-labelledby="t-problema">
+<section class="lamina" id="problema" data-min="1.5" aria-labelledby="t-problema">
   <h2 id="t-problema"><small>El problema</small>Cada partícula atrae a todas las demás</h2>
   <div class="cifras">
     <div class="cifra"><b>20 000 – 200 000</b><span>partículas por simulación</span></div>
@@ -58,8 +60,32 @@
   </div>
 </section>
 
-<!-- 3 · Algoritmo base -->
-<section class="lamina" id="algoritmo" aria-labelledby="t-algoritmo">
+<!-- 3 · Objetivo y contrato común -->
+<section class="lamina" id="objetivo" data-min="1" aria-labelledby="t-objetivo">
+  <h2 id="t-objetivo"><small>Objetivo</small>Cinco versiones que se pueden comparar entre sí</h2>
+  <div class="dos" style="align-items:start">
+    <ul class="puntos">
+      <li>Simular de <b>20 000 a 200 000 partículas</b> con Barnes-Hut y paralelizar el mismo algoritmo base de cinco maneras: procesos, MPI, OpenMP, pthreads y CUDA.</li>
+      <li><b>Correcta</b> si sus aceleraciones coinciden con las de la suma directa O(N²) en un N pequeño y si la energía total se conserva.</li>
+      <li><b>Comparable</b> porque las cinco cumplen el mismo contrato: los mismos parámetros, el mismo archivo de entrada y las mismas salidas.</li>
+      <li>Determinista: semilla fija, los mismos valores por defecto en todas y ninguna aleatoriedad dentro del cálculo.</li>
+    </ul>
+    <div class="tabla">
+      <table>
+        <thead><tr><th colspan="2">Contrato común de las cinco versiones</th></tr></thead>
+        <tbody>
+          <tr><td>Entrada</td><td><code>x y z vx vy vz m</code> por línea, <code>float64</code>; <code>#</code> es comentario</td></tr>
+          <tr><td>Parámetros</td><td><code>--input --steps --dt --eps --theta -p --equipo</code></td></tr>
+          <tr><td>Salidas</td><td><code>--dump-acc</code> (en el orden del archivo), <code>--energy</code> y <code>--timing</code> (CSV por fase)</td></tr>
+          <tr><td>Datos</td><td>uniforme, dos cúmulos y volumen concentrado, de <code>tools/genera.py</code></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- 4 · Algoritmo base -->
+<section class="lamina" id="algoritmo" data-min="1.5" aria-labelledby="t-algoritmo">
   <h2 id="t-algoritmo"><small>Algoritmo base</small>Ordenar por Morton para que cada celda sea un tramo</h2>
   <div class="dos">
     <div style="display:grid;gap:14px">
@@ -98,8 +124,8 @@
   </div>
 </section>
 
-<!-- 4 · Un paso de simulación -->
-<section class="lamina" id="paso" aria-labelledby="t-paso">
+<!-- 5 · Un paso de simulación -->
+<section class="lamina" id="paso" data-min="1" aria-labelledby="t-paso">
   <h2 id="t-paso"><small>Un paso de tiempo</small>Leapfrog kick–drift–kick, fase por fase</h2>
   <svg viewBox="0 0 960 170" role="img" aria-label="Un paso: medio kick, drift, ordenar, construir el árbol, aceleraciones y medio kick">
     <defs><marker id="fl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#7AB2B2"/></marker></defs>
@@ -127,8 +153,8 @@
   </ul>
 </section>
 
-<!-- 5 · Arquitectura -->
-<section class="lamina" id="arquitectura" aria-labelledby="t-arquitectura">
+<!-- 6 · Arquitectura -->
+<section class="lamina" id="arquitectura" data-min="1.5" aria-labelledby="t-arquitectura">
   <h2 id="t-arquitectura"><small>Arquitectura limpia</small>Paralelizar es repartir rangos, no reescribir el algoritmo</h2>
   <div class="dos">
     <svg viewBox="0 0 420 300" role="img" aria-label="Capas: dominio en el centro, aplicación alrededor y, por fuera, adaptadores y versiones">
@@ -157,8 +183,8 @@
   </div>
 </section>
 
-<!-- 6 · Las cinco versiones -->
-<section class="lamina" id="versiones" aria-labelledby="t-versiones">
+<!-- 7 · Las cinco versiones -->
+<section class="lamina" id="versiones" data-min="2" aria-labelledby="t-versiones">
   <h2 id="t-versiones"><small>Las cinco versiones</small>Un algoritmo, cinco modelos de paralelismo</h2>
   <div class="versiones">
     <article class="version"><h3>v1</h3><span class="tec">Python · multiprocessing</span>
@@ -179,8 +205,44 @@
   </div>
 </section>
 
-<!-- 7 · Verificación -->
-<section class="lamina" id="verificacion" aria-labelledby="t-verificacion">
+<!-- 8 · Cómo trabajamos -->
+<section class="lamina" id="trabajo" data-min="1" aria-labelledby="t-trabajo">
+  <h2 id="t-trabajo"><small>Desarrollo</small>Con IA, pero cada línea se puede explicar</h2>
+  <p class="lead">La sustentación y la demostración son sin IA: nada entra al repositorio si su autora no puede explicarlo línea por línea y cambiarlo a mano.</p>
+  <ol class="flujo">
+    <li><b>Especificación</b><span><code>docs/ALGORITMO.md</code> fija nombres, parámetros y formatos antes del código.</span></li>
+    <li><b>Prueba primero</b><span>Se escribe antes que la función y nunca se ajusta a un código malo.</span></li>
+    <li><b>Paso pequeño</b><span>Una función o un módulo de menos de ~150 líneas, que se ejecuta y se prueba.</span></li>
+    <li><b>Lectura del cambio</b><span>Lo que no se puede explicar no se sube.</span></li>
+    <li><b>Pull request</b><span>Lo revisa la otra autora; <code>make test</code> antes de cada commit.</span></li>
+    <li><b>Registro</b><span>Cada prompt en <code>docs/PROMPTS.md</code>, con las correcciones a mano.</span></li>
+  </ol>
+  <div class="cifras">
+    <div class="cifra"><b>198</b><span>commits en <code>main</code></span></div>
+    <div class="cifra"><b>26</b><span>pull requests fusionados</span></div>
+    <div class="cifra"><b>94</b><span>prompts registrados en <code>PROMPTS.md</code></span></div>
+  </div>
+  <p class="mute" style="font-size:14px">Cifras al 9 de diciembre de 2026. Bibliotecas permitidas: NumPy, Numba, mpi4py, OpenMP, pthreads y CUDA/Thrust; ninguna otra.</p>
+</section>
+
+<!-- 9 · Fases del plan -->
+<section class="lamina" id="fases" data-min="1" aria-labelledby="t-fases">
+  <h2 id="t-fases"><small>Desarrollo</small>Ocho fases, cada una cerrada con una etiqueta</h2>
+  <ol class="fases">
+    <li class="cerrada"><b>0 · Fundamentos</b>Repositorio, contrato y datos de prueba<span class="estado">Karen · <code>v0.1-esqueleto</code></span></li>
+    <li class="cerrada"><b>1 · Dominio en C</b>Y la versión secuencial de C<span class="estado">Karen · <code>v0.2-dominio-c</code></span></li>
+    <li class="cerrada"><b>2 · Dominio en Python</b>Y la versión secuencial de Python<span class="estado">Karen · <code>v0.3-dominio-python</code></span></li>
+    <li class="cerrada"><b>3 · Memoria compartida</b>v1, v3 y v4<span class="estado">Karen (v1, v4), Camila (v3) · <code>v0.4-memoria-compartida</code></span></li>
+    <li class="cerrada"><b>4 · Distribuida y GPU</b>v2 y v5<span class="estado">Karen (v2), Camila (v5) · <code>v0.5-distribuida-gpu</code></span></li>
+    <li class="curso"><b>5 · Verificación integral</b>Las cinco versiones, tres distribuciones<span class="estado">Ambas · <code>v0.9-verificado</code> · en curso</span></li>
+    <li class="curso"><b>6 · Medición y análisis</b>Escalado, fases y GPU<span class="estado">Ambas · en curso</span></li>
+    <li><b>7 · Documentación y entrega</b>Informe, presentación y cuaderno<span class="estado">Ambas · <code>v1.0</code></span></li>
+  </ol>
+  <p class="mute" style="font-size:15px">Las fases 3 y 4 solo dependen de las anteriores: sus versiones se hicieron en paralelo entre las dos. Plan completo: <code>docs/PLAN_DESARROLLO.md</code>.</p>
+</section>
+
+<!-- 10 · Verificación -->
+<section class="lamina" id="verificacion" data-min="1.5" aria-labelledby="t-verificacion">
   <h2 id="t-verificacion"><small>Verificación</small>Correcto contra la suma directa y contra la secuencial</h2>
   <div class="dos" style="align-items:start">
     <div style="display:grid;gap:12px">
@@ -206,8 +268,43 @@
   </div>
 </section>
 
-<!-- 8 · Resultados -->
-<section class="lamina" id="resultados" aria-labelledby="t-resultados">
+<!-- 11 · Protocolo de medición -->
+<section class="lamina" id="protocolo" data-min="1" aria-labelledby="t-protocolo">
+  <h2 id="t-protocolo"><small>Cómo se mide</small>El mismo protocolo en todos los equipos</h2>
+  <div class="dos" style="align-items:start">
+    <ul class="puntos">
+      <li>Distribuciones uniforme y de cúmulos, <b>N = 200 000</b>, θ = 0,5, semilla 42.</li>
+      <li>10 pasos medidos (del 1 al 10; el paso 0 es el cálculo inicial de fuerzas), sin <code>--energy</code>.</li>
+      <li><b>p = 1, 2, 4, 6, 8, 12 y 16</b>: por debajo, en y por encima de los núcleos y de los hilos.</li>
+      <li>Variante por defecto: <code>compartida</code> (v1), <code>conteo</code> (v2), <code>dynamic</code> (v3).</li>
+      <li><b>3 repeticiones</b> y se publica la mediana del tiempo total. Primero todas las p y después la siguiente repetición.</li>
+      <li><code>make bench EQUIPO=&lt;etiqueta&gt;</code> corre las seis versiones de CPU; v5 se mide en el cuaderno de Colab.</li>
+    </ul>
+    <div style="display:grid;gap:14px">
+      <div class="tabla">
+        <table>
+          <thead><tr><th>Equipo</th><th>Procesador</th><th>Núcleos / hilos</th></tr></thead>
+          <tbody>
+            <tr><td><code>mac-karen</code></td><td>Apple A18 Pro</td><td class="n">6 / 6</td></tr>
+            <tr><td><code>pc2-camila</code></td><td>AMD Ryzen 5 5600X</td><td class="n">6 / 12</td></tr>
+            <tr><td><code>colab-t4</code></td><td>GPU Tesla T4 (v5)</td><td class="n">—</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <pre style="margin:0;overflow-x:auto;background:var(--soft);border-radius:12px;padding:12px 16px;font:14px/1.55 ui-monospace,Menlo,monospace"><code style="background:none;padding:0">resultados/escalado/&lt;equipo&gt;/&lt;version&gt;/
+    &lt;version&gt;_&lt;equipo&gt;_&lt;dist&gt;_&lt;N&gt;_p&lt;p&gt;.csv   ← la mediana
+    repeticiones/…_r0.csv  …_r1.csv  …_r2.csv</code></pre>
+    </div>
+  </div>
+</section>
+
+<!-- ===== Resultados: bloque de Karen (láminas 12 a 16, unos 5,5 minutos) =====
+     Cada <div class="hueco"> se reemplaza por su contenido (figuras de docs/informe/figuras
+     o cifras de resultados/). Si cambia el número de láminas, ajustar data-min para que el
+     total siga cerca de 20. -->
+
+<!-- 12 · Resultados -->
+<section class="lamina" id="resultados" data-min="0.5" aria-labelledby="t-resultados">
   <h2 id="t-resultados"><small>Medición</small>¿Dónde se aplanan las curvas?</h2>
   <ul class="puntos">
     <li>Speedup y eficiencia con p = 1, 2, 4, 6, 8, 12 y 16 en los equipos de escritorio: núcleos físicos frente a hilos virtuales.</li>
@@ -218,9 +315,60 @@
   <div class="botones" style="justify-content:start"><a class="boton" href="resultados.html">Abrir la página de resultados</a></div>
 </section>
 
-<!-- 9 · Demostración -->
-<section class="lamina" id="demo" aria-labelledby="t-demo">
-  <h2 id="t-demo"><small>Demostración</small>Mismo contrato para las cinco versiones</h2>
+<!-- 13 · Resultados: escalado en CPU (reservada) -->
+<section class="lamina reservada" id="res-escalado" data-min="1.25" aria-labelledby="t-res-escalado">
+  <h2 id="t-res-escalado"><small>Resultados</small>Escalado en CPU</h2>
+  <div class="hueco">
+    <span class="etiqueta">Espacio reservado · Karen</span>
+    <p>Speedup y eficiencia de v1 a v4 frente a p en cada equipo, y dónde se aplana cada curva: núcleos físicos frente a hilos virtuales.</p>
+    <p class="mute">Datos: <code>resultados/escalado/&lt;equipo&gt;/&lt;version&gt;/</code>. Figuras: <code>speedup_*</code> y <code>eficiencia_*</code> de <code>docs/informe/figuras/</code>.</p>
+  </div>
+</section>
+
+<!-- 14 · Resultados: desglose por fases (reservada) -->
+<section class="lamina reservada" id="res-fases" data-min="1.25" aria-labelledby="t-res-fases">
+  <h2 id="t-res-fases"><small>Resultados</small>Desglose por fases</h2>
+  <div class="hueco">
+    <span class="etiqueta">Espacio reservado · Karen</span>
+    <p>Qué fase domina el paso y cuál deja de bajar al aumentar p: fracción secuencial, ancho de banda de memoria y comunicación en MPI.</p>
+    <p class="mute">Figuras: <code>fases_*</code> de <code>docs/informe/figuras/</code>.</p>
+  </div>
+</section>
+
+<!-- 15 · Resultados: v5 en la GPU (reservada) -->
+<section class="lamina reservada" id="res-gpu" data-min="1.25" aria-labelledby="t-res-gpu">
+  <h2 id="t-res-gpu"><small>Resultados</small>v5 en la GPU</h2>
+  <div class="hueco">
+    <span class="etiqueta">Espacio reservado · Karen</span>
+    <p>Tiempo por fase en la T4, orden Morton frente a <code>--no-ordenar</code> (divergencia de los warps y reloj de la GPU) y precisión mixta frente a todo en <code>float</code>.</p>
+    <p class="mute">Datos: <code>resultados/medicion_v5/</code> y <code>resultados/escalado/colab-t4/cuda/</code>. Figuras: <code>fases_colab-t4_*</code>.</p>
+  </div>
+</section>
+
+<!-- 16 · Conclusiones (reservada) -->
+<section class="lamina reservada" id="res-conclusiones" data-min="1.25" aria-labelledby="t-res-conclusiones">
+  <h2 id="t-res-conclusiones"><small>Resultados</small>Conclusiones</h2>
+  <div class="hueco">
+    <span class="etiqueta">Espacio reservado · Karen</span>
+    <p>Qué versión escala mejor y por qué, los límites que se encontraron y qué se haría distinto.</p>
+  </div>
+</section>
+<!-- ===== Fin del bloque de Karen ===== -->
+
+<!-- 17 · Cierre -->
+<section class="lamina portada" id="cierre" data-min="0.5" aria-label="Cierre">
+  <img src="marca/gravitree-horizontal.svg" alt="GraviTree" style="width:min(100%,420px)">
+  <p class="lead">Un algoritmo base con funciones por rango, cinco formas de repartir esos rangos y la misma verificación para todas.</p>
+  <div class="botones">
+    <a class="boton" href="resultados.html">Resultados</a>
+    <a class="boton sec" href="#portada">Volver al inicio</a>
+  </div>
+  <p class="mute">Karen Moreno · Camila Giraldo</p>
+</section>
+
+<!-- Apéndice · Demostración: fuera de los 20 minutos -->
+<section class="lamina apendice" id="demo" data-min="0" aria-labelledby="t-demo">
+  <h2 id="t-demo"><small>Apéndice · Demostración</small>Mismo contrato para las cinco versiones</h2>
   <div class="dos" style="align-items:start">
     <pre style="margin:0;overflow-x:auto;background:var(--soft);border-radius:12px;padding:16px;font:14px/1.6 ui-monospace,Menlo,monospace"><code style="background:none;padding:0">make secuencial openmp pthreads py
 python tools/genera.py --dist cumulos -n 2000 \
@@ -248,23 +396,32 @@ python tools/verifica.py \
   </div>
 </section>
 
-<!-- 10 · Cierre -->
-<section class="lamina portada" id="cierre" aria-label="Cierre">
-  <img src="marca/gravitree-horizontal.svg" alt="GraviTree" style="width:min(100%,420px)">
-  <p class="lead">Un algoritmo base con funciones por rango, cinco formas de repartir esos rangos y la misma verificación para todas.</p>
-  <div class="botones">
-    <a class="boton" href="resultados.html">Resultados</a>
-    <a class="boton sec" href="#portada">Volver al inicio</a>
-  </div>
-  <p class="mute">Karen Moreno · Camila Giraldo</p>
-</section>
-
 </main>
 
+<div class="progreso" aria-hidden="true"><span id="progreso"></span></div>
+<div id="velo" aria-hidden="true"></div>
+
+<div id="ayuda" class="ayuda" role="dialog" aria-labelledby="t-ayuda" hidden>
+  <h3 id="t-ayuda">Teclas y presentador</h3>
+  <dl>
+    <dt>F5 · P · ▶</dt><dd>Modo presentación (Esc o F5 para salir)</dd>
+    <dt>→ ↓ Av Pág espacio</dt><dd>Lámina siguiente</dd>
+    <dt>← ↑ Re Pág</dt><dd>Lámina anterior</dd>
+    <dt>Inicio · Fin</dt><dd>Primera · última</dd>
+    <dt>B o . · W o ,</dt><dd>Pantalla negra · blanca</dd>
+    <dt>T</dt><dd>Reinicia el reloj de 20 minutos</dd>
+  </dl>
+  <p class="prueba">Para probar el presentador, oprima un botón: <b>última tecla</b> <span id="ultima-tecla">—</span></p>
+  <button id="cerrar-ayuda" type="button">Cerrar</button>
+</div>
+
 <nav class="nav" aria-label="Láminas">
-  <span id="contador" aria-live="polite">1 / 10</span>
-  <button id="anterior" type="button" aria-label="Lámina anterior">↑</button>
-  <button id="siguiente" type="button" aria-label="Lámina siguiente">↓</button>
+  <button id="presentar" type="button" aria-label="Modo presentación (F5)" title="Modo presentación (F5 o P)">▶</button>
+  <span id="reloj" class="reloj" title="Tiempo desde que empezó la presentación. Naranja: más lento que el plan de 20 minutos. T lo reinicia.">0:00</span>
+  <span id="contador" aria-live="polite">1 / 18</span>
+  <button id="anterior" type="button" aria-label="Lámina anterior">←</button>
+  <button id="siguiente" type="button" aria-label="Lámina siguiente">→</button>
+  <button id="ver-ayuda" type="button" aria-label="Teclas y prueba del presentador" title="Teclas (?)">?</button>
 </nav>
 
 <script src="js/presentacion.js"></script>
