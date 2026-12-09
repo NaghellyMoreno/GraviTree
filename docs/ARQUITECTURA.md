@@ -42,7 +42,7 @@ gravitree/
 │   ├── herramientas/                imprimir_claves.c (make claves)  contar_arbol.c (make contar): imprimen datos de C para las pruebas de Python; no son pruebas
 │   └── tests/                       test_dominio.c  test_parametros.c  test_prefijas.c  test_arbol.c  test_fuerzas.c  test_esencial.c  test_integrador.c  test_energia.c  test_io.c  test_medicion.c  test_versiones.c  test_simulacion.c  test_cli.c  test_v3_openmp.c (make test-v3)  test_v4_pthreads.c (make test-v4 y make tsan-v4)  apoyo/ (generadores y estadística, comunes a las pruebas)
 ├── cuda/                            v5: gravitree.cu + GraviTree_CUDA.ipynb (Colab)
-├── tools/                           genera.py  verifica.py  graficas.py  matriz_verificacion.sh  medir_v1.py (mediciones de v1 por estrategia)
+├── tools/                           genera.py  verifica.py  graficas.py  matriz_verificacion.sh  medir_v1.py (mediciones de v1 por estrategia)  medir_escalado.py (escalado de la fase 6, `make bench`)
 ├── tests/                           golden/  python/ (pytest por capa; apoyo.py: generadores y estadística, como c/tests/apoyo/; test_contra_c.py: los dos ejecutables secuenciales frente a frente; test_contra_versiones.py: secuencial, v3 y v4 de C pasan verifica.py sobre el golden; test_v1_multiprocessing.py: v1 contra la secuencial de Python)
 ├── web/                             index.html  resultados.html
 ├── resultados/                      un CSV por versión y equipo

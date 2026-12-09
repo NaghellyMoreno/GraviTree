@@ -97,7 +97,7 @@ Las filas informativas son las de energía con θ > 0 en cúmulos y concentrado,
 
 ## 4. Mediciones
 
-> **PENDIENTE (fase 6).** Equipo de medición: `resultados/equipos.csv` (núcleos físicos e hilos de cada equipo). Protocolo común: distribución uniforme y de cúmulos, N = 200 000, θ = 0,5, 10 pasos medidos (pasos 1 a 10; el paso 0 es el cálculo inicial de fuerzas), sin `--energy`, repetición mediana de 3. CSV con el nombre `<version>_<equipo>_<distribucion>_<N>_p<p>.csv` y las secuenciales como `base_c_…` y `base_python_…`. Figuras con `python tools/graficas.py resultados resultados/equipos.csv --salida docs/informe/figuras`.
+> **PENDIENTE (fase 6).** Equipo de medición: `resultados/equipos.csv` (núcleos físicos e hilos de cada equipo). Protocolo común: distribución uniforme y de cúmulos, N = 200 000, θ = 0,5, 10 pasos medidos (pasos 1 a 10; el paso 0 es el cálculo inicial de fuerzas), sin `--energy`, repetición mediana de 3, con `make bench EQUIPO=<etiqueta>` (`tools/medir_escalado.py`; v5, en la sección 7c del cuaderno). CSV con el nombre `<version>_<equipo>_<distribucion>_<N>_p<p>.csv` y las secuenciales como `base_c_…` y `base_python_…`. Figuras con `python tools/graficas.py resultados resultados/equipos.csv --salida docs/informe/figuras`.
 
 ### 4.1 Escalado con 1, 2, 4 y 8 procesos o hilos
 
