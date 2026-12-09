@@ -1,0 +1,34 @@
+camila-giraldo
+uid=1000
+== red dentro del espacio aislado
+lo               UNKNOWN        127.0.0.1/8 ::1/128 
+github.com: sin DNS
+== make test (desde cero)
+make test rc=0
+........................................................................ [ 90%]
+...........................................                              [100%]
+475 passed in 220.08s (0:03:40)
+test-web: no hay node, se omiten las pruebas de web/js
+== compilar
+rc=0
+== secuencial + verifica
+rc=0
+verifica: N = 2000, θ = 0.5, ε = 0.01
+comprobación                             valor     umbral  resultado
+error relativo: mediana              3.861e-03    < 1e-02  PASA
+error relativo: p99                  1.930e-02          —  (informativo)
+error relativo: máximo               5.239e-02          —  (informativo)
+verifica rc=0
+== openmp
+rc=0
+version,equipo,N,p,theta,paso,fase,segundos
+openmp,,2000,4,0.5,0,orden,0.00040197599992097821
+== pthreads
+rc=0
+== multiprocessing
+rc=0
+== mpi
+rc=0
+== make web
+web: 253 archivos CSV en web/resultados/datos.js
+rc=0

@@ -2,6 +2,8 @@
 title: "GraviTree: simulación de N cuerpos con Barnes-Hut en cinco versiones paralelas"
 author: "Karen Moreno · Camila Giraldo"
 lang: es
+fontsize: 11pt
+geometry: margin=2cm
 ---
 
 <!--
