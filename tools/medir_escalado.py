@@ -5,9 +5,10 @@ repetición mediana por el total de los pasos 1 a 10 (el paso 0 es el cálculo i
 Corre todas las combinaciones (distribución, p) una vez y luego repite, para que una
 deriva del equipo afecte a todos los p por igual. Escribe:
 
-- CARPETA/escalado/<equipo>/<VERSION>_<dist>_<N>_p<p>_r<rep>.csv: cada repetición;
-- CARPETA/<VERSION>_<equipo>_<dist>_<N>_p<p>.csv: la mediana, lo único que leen
-  tools/graficas.py y la web (no leen subcarpetas).
+- CARPETA/escalado/<equipo>/<VERSION>/repeticiones/<VERSION>_<dist>_<N>_p<p>_r<rep>.csv:
+  cada repetición;
+- CARPETA/escalado/<equipo>/<VERSION>/<VERSION>_<equipo>_<dist>_<N>_p<p>.csv: la mediana,
+  lo único que leen tools/graficas.py y la web (no leen repeticiones/).
 
 VERSION es el prefijo que ellas entienden (docs/ALGORITMO.md, «Escalado de la fase 6»).
 
@@ -130,7 +131,8 @@ def main(argv=None):
         print(f"medir_escalado: {e}", file=sys.stderr)
         return 2
     dists = tuple(a.d or ("uniforme", "cumulos"))
-    crudos = a.carpeta / "escalado" / a.equipo
+    publicados = a.carpeta / "escalado" / a.equipo / a.version
+    crudos = publicados / "repeticiones"
     crudos.mkdir(parents=True, exist_ok=True)
 
     totales = {}  # (dist, p) -> [(total, ruta)] de cada repetición
@@ -151,7 +153,8 @@ def main(argv=None):
         for p in ps:
             reps = totales[(dist, p)]
             mediana = reps[indice_mediana([t for t, _ in reps])]
-            shutil.copy(mediana[1], a.carpeta / nombre_publicado(a.version, a.equipo, dist, a.n, p))
+            nombre = nombre_publicado(a.version, a.equipo, dist, a.n, p)
+            shutil.copy(mediana[1], publicados / nombre)
             t1 = mediana[0] if p == 1 else t1
             speedup = f"{t1 / mediana[0]:.2f}" if t1 else "—"
             print(f"{a.version} {dist} N = {a.n} p = {p}: mediana {mediana[0]:.4f} s "
