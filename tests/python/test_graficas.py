@@ -46,6 +46,23 @@ def test_lee_solo_csv_de_tiempos(tmp_path):
     assert {f["dist"] for f in filas} == {"uniforme"}
 
 
+def test_lee_escalado_por_equipo_y_version_pero_no_las_repeticiones(tmp_path):
+    # resultados/escalado/<equipo>/<version>/: la mediana; repeticiones/ y otras carpetas, no.
+    carpeta = tmp_path / "escalado" / "pc1" / "openmp"
+    (carpeta / "repeticiones").mkdir(parents=True)
+    (tmp_path / "medicion_v1").mkdir()
+    csv_tiempos(carpeta / "openmp_pc1_uniforme_20000_p2.csv", "openmp", 2, {"recorrido": 1.0})
+    csv_tiempos(carpeta / "repeticiones" / "openmp_uniforme_r0.csv", "openmp", 2, {"orden": 9.0})
+    csv_tiempos(tmp_path / "medicion_v1" / "mp_cumulos.csv", "multiprocessing", 1, {"orden": 9.0})
+    csv_tiempos(tmp_path / "escalado" / "pc1" / "sueltos_cumulos.csv", "mpi", 1, {"orden": 9.0})
+    csv_tiempos(tmp_path / "pthreads_pc1_cumulos.csv", "pthreads", 4, {"recorrido": 2.0})
+    filas = graficas.leer_tiempos([tmp_path])
+    assert {(f["version"], f["fase"], f["dist"]) for f in filas} == {
+        ("openmp", "recorrido", "uniforme"),
+        ("pthreads", "recorrido", "cumulos"),
+    }
+
+
 def test_agregar_ignora_el_paso_0_y_promedia(tmp_path):
     ruta = tmp_path / "openmp_pc1_uniforme.csv"
     csv_tiempos(ruta, "openmp", 1, {"recorrido": 9.0}, pasos=(0,))

@@ -20,10 +20,11 @@ Protocolo de la sección 4 del informe: uniforme y cúmulos, N = 200 000, semill
 
 Archivos
 --------
-- Aquí: las 180 repeticiones (<version>_<dist>_200000_p<p>_r<k>.csv) y bench.log, con la
-  mediana, el mínimo y el máximo de cada caso. Ninguna corrida falló.
-- En resultados/: las 60 medianas (<version>_mac-karen_<dist>_200000_p<p>.csv), lo que
-  leen tools/graficas.py y la web.
+- Aquí: bench.log, con la mediana, el mínimo y el máximo de cada caso, y una carpeta
+  por versión (base_c, base_python, mpi, multiprocessing, openmp y pthreads).
+- En cada <version>/: sus medianas (<version>_mac-karen_<dist>_200000_p<p>.csv), lo que
+  leen tools/graficas.py y la web, y en <version>/repeticiones/ sus repeticiones
+  (<version>_<dist>_200000_p<p>_r<k>.csv); 180 en total. Ninguna corrida falló.
 
 Observaciones (para el análisis, no son conclusiones)
 ------------------------------------------------------

@@ -241,7 +241,8 @@ bench: secuencial openmp pthreads py
 web:
 	@mkdir -p web/resultados web/marca
 	@cp assets/marca/* web/marca/
-	@if ls resultados/*.csv >/dev/null 2>&1; then cp resultados/*.csv web/resultados/; \
+	@csv="$(wildcard resultados/*.csv resultados/escalado/*/*/*.csv)"; \
+	if [ -n "$$csv" ]; then cp $$csv web/resultados/; \
 	else echo "web: no hay CSV en resultados/ todavía"; fi
 	@$(PYTHON) tools/web_datos.py resultados web/resultados/datos.js
 

@@ -36,6 +36,22 @@ def test_empaqueta_todos_los_csv_en_orden(tmp_path):
     assert datos[1]["texto"] == "version,equipo\nopenmp,pc1\n"
 
 
+def test_empaqueta_escalado_por_equipo_y_version_pero_no_las_repeticiones(tmp_path):
+    # Los mismos archivos que lee tools/graficas.py.
+    carpeta = tmp_path / "escalado" / "pc1" / "mpi"
+    (carpeta / "repeticiones").mkdir(parents=True)
+    (tmp_path / "medicion_v5").mkdir()
+    (tmp_path / "equipos.csv").write_text("equipo\npc1\n", encoding="utf-8")
+    (carpeta / "mpi_pc1_cumulos_200000_p4.csv").write_text("version\nmpi\n", encoding="utf-8")
+    (carpeta / "repeticiones" / "mpi_cumulos_200000_p4_r0.csv").write_text("x", encoding="utf-8")
+    (tmp_path / "medicion_v5" / "tiempos.csv").write_text("x", encoding="utf-8")
+    (tmp_path / "escalado" / "pc1" / "suelto.csv").write_text("x", encoding="utf-8")
+    salida = tmp_path / "web" / "datos.js"
+    assert web_datos.empaquetar(tmp_path, salida) == 2
+    archivos = [d["archivo"] for d in leer(salida)]
+    assert archivos == ["equipos.csv", "mpi_pc1_cumulos_200000_p4.csv"]
+
+
 def test_sin_csv_escribe_lista_vacia(tmp_path):
     salida = tmp_path / "datos.js"
     assert web_datos.empaquetar(tmp_path, salida) == 0

@@ -1,6 +1,6 @@
 equipo,nucleos,hilos,descripcion
 pc1-karen,8,16,AMD Ryzen 7 5700X 8-Core Processor
 mac-karen,6,6,Apple A18 Pro (2 núcleos de rendimiento y 4 de eficiencia)
-colab-t4,1,2,GPU Tesla T4 (sm_75 15 GB) en Google Colab; núcleos e hilos de la CPU anfitriona según el entorno estándar de Colab (no se registraron en la corrida)
+colab-t4,1,2,GPU Tesla T4 (sm_75 15 GB) en Colab; núcleos e hilos de la CPU de la máquina virtual
 portatil-camila,2,4,Intel(R) Core(TM) i5-6300U CPU @ 2.40GHz
 pc2-camila,6,12,AMD Ryzen 5 5600X 6-Core Processor

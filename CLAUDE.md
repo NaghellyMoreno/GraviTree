@@ -75,6 +75,6 @@ Las 5 versiones aceptan los mismos parámetros (`--input --steps --dt --eps --th
 
 - `make test` — pruebas de C (`c/tests/*.c`) y de Python (`tests/python/`). Debe pasar antes de cada commit.
 - `make bench EQUIPO=<etiqueta>` — escalado de la fase 6 con `tools/medir_escalado.py` (la etiqueta tiene que estar en `resultados/equipos.csv`; ver `docs/ALGORITMO.md`, «Escalado de la fase 6»).
-- `make web` — copia `resultados/*.csv` y `assets/marca/` a `web/`.
+- `make web` — copia `resultados/*.csv`, las medianas de `resultados/escalado/<equipo>/<version>/` y `assets/marca/` a `web/`.
 - Compiladores: macOS `CC=clang`, `OMPCC=gcc-16`; Linux/WSL2 `gcc`.
 - **No se mezclan `.o` de compiladores distintos.** Cuando existan OpenMP y pthreads, cada objetivo del Makefile compila el dominio con su propio compilador (`OMPCC` para OpenMP) en su propia carpeta de `build/`.

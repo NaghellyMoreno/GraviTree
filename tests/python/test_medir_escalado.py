@@ -134,9 +134,11 @@ def test_es8_publica_la_repeticion_mediana(tmp_path, capsys):
     codigo, carpeta, datos = correr_secuencial(tmp_path)
     assert codigo == 0
     assert (datos / "uniforme_300.txt").exists()
-    crudos = sorted((carpeta / "escalado" / "pc-prueba").glob("*.csv"))
+    version = carpeta / "escalado" / "pc-prueba" / "base_c"
+    crudos = sorted((version / "repeticiones").glob("*.csv"))
     assert [c.name for c in crudos] == [f"base_c_uniforme_300_p1_r{r}.csv" for r in range(3)]
-    publicado = carpeta / "base_c_pc-prueba_uniforme_300_p1.csv"
+    publicado = version / "base_c_pc-prueba_uniforme_300_p1.csv"
+    assert sorted(version.glob("*.csv")) == [publicado]
     totales = [sum(escalado.fases(c).values()) for c in crudos]
     mediana = crudos[escalado.indice_mediana(totales)]
     assert publicado.read_bytes() == mediana.read_bytes()
@@ -155,7 +157,9 @@ def test_es9_una_corrida_que_falla_da_1_y_no_publica(tmp_path):
     argumentos = ["openmp", str(falso), "--equipo", "pc", "-n", "300", "-d", "uniforme"]
     argumentos += ["-p", "1", "--carpeta", str(carpeta), "--datos", str(tmp_path / "datos")]
     assert escalado.main(argumentos) == 1
-    assert list(carpeta.glob("openmp_*.csv")) == []
+    # Ningún CSV publicado en ningún lado: solo equipos.csv.
+    publicados = [r for r in carpeta.rglob("*.csv") if "repeticiones" not in r.parts]
+    assert publicados == [carpeta / "equipos.csv"]
 
 
 @pytest.mark.skipif(shutil.which("gcc") is None, reason="sin gcc para OpenMP")
@@ -176,7 +180,8 @@ def test_es10_openmp_con_dos_p(tmp_path):
     ]
     assert escalado.main(argumentos) == 0
     for p in (1, 2):
-        texto = (carpeta / f"openmp_pc_cumulos_300_p{p}.csv").read_text().splitlines()
+        publicado = carpeta / "escalado" / "pc" / "openmp" / f"openmp_pc_cumulos_300_p{p}.csv"
+        texto = publicado.read_text().splitlines()
         assert texto[0] == CABECERA.strip()
         assert {fila.split(",")[3] for fila in texto[1:]} == {str(p)}  # la columna p
-    assert os.path.isdir(carpeta / "escalado" / "pc")
+    assert os.path.isdir(carpeta / "escalado" / "pc" / "openmp" / "repeticiones")

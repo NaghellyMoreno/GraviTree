@@ -13,6 +13,9 @@ con las mismas reglas que web/resultados.html (web/js/modelo.js):
 Por cada (equipo, distribución, N, θ) escribe speedup_*.png, eficiencia_*.png y
 fases_*.png. Si entre los CSV está equipos.csv, marca los núcleos y los hilos del equipo.
 
+De una carpeta lee sus *.csv y los de escalado/<equipo>/<version>/ (las medianas de
+make bench); no lee repeticiones/ ni otras subcarpetas.
+
 Uso:
     python tools/graficas.py resultados --salida docs/informe/figuras [--referencia base]
 """
@@ -74,7 +77,11 @@ def version_de(version, nombre):
 
 def archivos_csv(rutas):
     for ruta in map(Path, rutas):
-        yield from sorted(ruta.glob("*.csv")) if ruta.is_dir() else [ruta]
+        if ruta.is_dir():
+            yield from sorted(ruta.glob("*.csv"))
+            yield from sorted(ruta.glob("escalado/*/*/*.csv"))  # escalado/<equipo>/<version>/
+        else:
+            yield ruta
 
 
 def leer_tiempos(rutas):

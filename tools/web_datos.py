@@ -7,7 +7,9 @@ dentro de una variable global:
     window.GRAVITREE_DATOS = [{"archivo": "openmp_pc1_uniforme.csv", "texto": "..."}, ...];
 
 El nombre del archivo viaja con el texto porque de él salen la distribución y el
-lenguaje de la versión secuencial (ver web/js/modelo.js).
+lenguaje de la versión secuencial (ver web/js/modelo.js). Empaqueta los mismos archivos
+que lee tools/graficas.py: los *.csv de la carpeta y los de escalado/<equipo>/<version>/,
+no los de repeticiones/ ni los de otras subcarpetas.
 
 Uso:
     python tools/web_datos.py resultados web/resultados/datos.js
@@ -20,8 +22,9 @@ from pathlib import Path
 
 
 def empaquetar(carpeta, salida):
-    """Escribe `salida` con los *.csv de `carpeta` en orden alfabético; devuelve cuántos."""
-    archivos = sorted(Path(carpeta).glob("*.csv"))
+    """Escribe `salida` con los CSV de `carpeta` y de sus medianas; devuelve cuántos."""
+    carpeta = Path(carpeta)
+    archivos = sorted(carpeta.glob("*.csv")) + sorted(carpeta.glob("escalado/*/*/*.csv"))
     datos = [{"archivo": a.name, "texto": a.read_text(encoding="utf-8")} for a in archivos]
     # "</" escapado: el texto nunca puede cerrar el <script> que lo carga.
     contenido = json.dumps(datos, ensure_ascii=False, indent=1).replace("</", "<\\/")
