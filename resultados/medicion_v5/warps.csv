@@ -1,0 +1,7 @@
+distribucion,asignacion,N,theta,media,maximo,cociente
+uniforme,morton,200000,0.5,678.088,759.377,1.11988
+uniforme,archivo,200000,0.5,678.088,885.113,1.30531
+cumulos,morton,200000,0.5,1542.33,1638.3,1.06223
+cumulos,archivo,200000,0.5,1542.33,1942.45,1.25943
+concentrado,morton,200000,0.5,1641.34,1730.93,1.05459
+concentrado,archivo,200000,0.5,1641.34,2063.91,1.25746
