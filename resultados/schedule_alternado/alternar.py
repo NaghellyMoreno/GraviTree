@@ -7,9 +7,10 @@ igual. El orden se invierte en cada repetición (static primero en las pares, dy
 impares), para que ninguno corra siempre segundo.
 
 Uso, desde la raíz con el entorno activo:
-    python resultados/schedule_alternado/alternar.py [--reps 3] [-p "1 2 4 6 8 12 16"]
+    python resultados/schedule_alternado/alternar.py --equipo ETIQUETA [--reps 3]
+        [-p "1 2 4 6 8 12 16"]
 
-Escribe en resultados/schedule_alternado/: corridas/<sched>_<dist>_p<p>_r<rep>.csv (el
+Escribe en resultados/schedule_alternado/<equipo>/: corridas/<sched>_<dist>_p<p>_r<rep>.csv (el
 --timing de cada corrida) y totales.csv (una fila por corrida). Imprime el resumen.
 """
 
@@ -29,22 +30,24 @@ DISTS = ("uniforme", "cumulos")
 N = 200_000
 
 
-def correr(sched, dist, p, rep):
-    ruta = AQUI / "corridas" / f"{sched}_{dist}_p{p}_r{rep}.csv"
+def correr(salida, equipo, sched, dist, p, rep):
+    ruta = salida / "corridas" / f"{sched}_{dist}_p{p}_r{rep}.csv"
     orden = [BINARIO, "--input", str(entrada(Path("data"), dist, N)), "--steps", str(PASOS),
              "--theta", str(THETA), "-p", str(p), "--timing", str(ruta),
-             "--equipo", "mac-karen", "--schedule", sched]  # fmt: skip
+             "--equipo", equipo, "--schedule", sched]  # fmt: skip
     subprocess.run(orden, check=True, capture_output=True)
     return sum(fases(ruta).values())
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--equipo", required=True, help="etiqueta de resultados/equipos.csv")
     ap.add_argument("--reps", type=int, default=3)
     ap.add_argument("-p", default="1 2 4 6 8 12 16")
     a = ap.parse_args()
     ps = [int(x) for x in a.p.split()]
-    (AQUI / "corridas").mkdir(exist_ok=True)
+    salida = AQUI / a.equipo
+    (salida / "corridas").mkdir(parents=True, exist_ok=True)
 
     t = {}  # (sched, dist, p) -> [total de cada repetición]
     filas = []
@@ -53,13 +56,13 @@ def main():
         for dist in DISTS:
             for p in ps:
                 for sched in orden:
-                    total = correr(sched, dist, p, rep)
+                    total = correr(salida, a.equipo, sched, dist, p, rep)
                     t.setdefault((sched, dist, p), []).append(total)
                     filas.append((rep, dist, p, sched, f"{total:.4f}"))
                     print(f"r{rep} {dist} p={p} {sched}: {total:.3f} s", flush=True)
 
-    with open(AQUI / "totales.csv", "w", newline="") as f:
-        w = csv.writer(f)
+    with open(salida / "totales.csv", "w", newline="") as f:
+        w = csv.writer(f, lineterminator="\n")
         w.writerow(("rep", "distribucion", "p", "schedule", "total"))
         w.writerows(filas)
 

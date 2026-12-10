@@ -1,0 +1,170 @@
+r0 cumulos_static_c1: 6.278 s
+r0 cumulos_dynamic_c1: 6.659 s
+r0 cumulos_static_c16: 6.875 s
+r0 cumulos_dynamic_c16: 6.878 s
+r0 cumulos_static_c64: 6.983 s
+r0 cumulos_dynamic_c64: 7.079 s
+r0 cumulos_static_c256: 7.101 s
+r0 cumulos_dynamic_c256: 7.038 s
+r0 cumulos_static_c1024: 7.330 s
+r0 cumulos_dynamic_c1024: 7.255 s
+r0 cumulos_static_c4096: 7.306 s
+r0 cumulos_dynamic_c4096: 7.350 s
+r0 cumulos_static_c33334: 8.277 s
+r0 cumulos_dynamic_c33334: 8.287 s
+r0 concentrado_static_c1: 8.030 s
+r0 concentrado_dynamic_c1: 8.119 s
+r0 concentrado_static_c16: 7.984 s
+r0 concentrado_dynamic_c16: 8.032 s
+r0 concentrado_static_c64: 8.179 s
+r0 concentrado_dynamic_c64: 8.000 s
+r0 concentrado_static_c256: 8.376 s
+r0 concentrado_dynamic_c256: 7.975 s
+r0 concentrado_static_c1024: 8.021 s
+r0 concentrado_dynamic_c1024: 7.897 s
+r0 concentrado_static_c4096: 8.310 s
+r0 concentrado_dynamic_c4096: 8.103 s
+r0 concentrado_static_c33334: 8.096 s
+r0 concentrado_dynamic_c33334: 8.139 s
+r1 concentrado_dynamic_c33334: 8.570 s
+r1 concentrado_static_c33334: 8.503 s
+r1 concentrado_dynamic_c4096: 8.283 s
+r1 concentrado_static_c4096: 8.485 s
+r1 concentrado_dynamic_c1024: 8.259 s
+r1 concentrado_static_c1024: 8.060 s
+r1 concentrado_dynamic_c256: 7.897 s
+r1 concentrado_static_c256: 7.939 s
+r1 concentrado_dynamic_c64: 7.997 s
+r1 concentrado_static_c64: 8.013 s
+r1 concentrado_dynamic_c16: 8.000 s
+r1 concentrado_static_c16: 8.166 s
+r1 concentrado_dynamic_c1: 8.069 s
+r1 concentrado_static_c1: 8.109 s
+r1 cumulos_dynamic_c33334: 8.586 s
+r1 cumulos_static_c33334: 8.655 s
+r1 cumulos_dynamic_c4096: 7.848 s
+r1 cumulos_static_c4096: 7.892 s
+r1 cumulos_dynamic_c1024: 7.775 s
+r1 cumulos_static_c1024: 7.845 s
+r1 cumulos_dynamic_c256: 7.838 s
+r1 cumulos_static_c256: 7.843 s
+r1 cumulos_dynamic_c64: 7.801 s
+r1 cumulos_static_c64: 8.401 s
+r1 cumulos_dynamic_c16: 8.016 s
+r1 cumulos_static_c16: 7.886 s
+r1 cumulos_dynamic_c1: 7.959 s
+r1 cumulos_static_c1: 7.890 s
+r2 cumulos_static_c1: 8.007 s
+r2 cumulos_dynamic_c1: 8.076 s
+r2 cumulos_static_c16: 8.099 s
+r2 cumulos_dynamic_c16: 8.074 s
+r2 cumulos_static_c64: 8.133 s
+r2 cumulos_dynamic_c64: 7.959 s
+r2 cumulos_static_c256: 7.974 s
+r2 cumulos_dynamic_c256: 7.791 s
+r2 cumulos_static_c1024: 7.919 s
+r2 cumulos_dynamic_c1024: 7.775 s
+r2 cumulos_static_c4096: 7.891 s
+r2 cumulos_dynamic_c4096: 7.879 s
+r2 cumulos_static_c33334: 8.610 s
+r2 cumulos_dynamic_c33334: 8.751 s
+r2 concentrado_static_c1: 8.379 s
+r2 concentrado_dynamic_c1: 8.027 s
+r2 concentrado_static_c16: 8.133 s
+r2 concentrado_dynamic_c16: 8.153 s
+r2 concentrado_static_c64: 8.016 s
+r2 concentrado_dynamic_c64: 7.979 s
+r2 concentrado_static_c256: 8.042 s
+r2 concentrado_dynamic_c256: 8.130 s
+r2 concentrado_static_c1024: 8.038 s
+r2 concentrado_dynamic_c1024: 8.043 s
+r2 concentrado_static_c4096: 8.334 s
+r2 concentrado_dynamic_c4096: 8.141 s
+r2 concentrado_static_c33334: 8.163 s
+r2 concentrado_dynamic_c33334: 8.144 s
+r3 concentrado_dynamic_c33334: 8.205 s
+r3 concentrado_static_c33334: 8.142 s
+r3 concentrado_dynamic_c4096: 8.224 s
+r3 concentrado_static_c4096: 8.443 s
+r3 concentrado_dynamic_c1024: 8.167 s
+r3 concentrado_static_c1024: 8.492 s
+r3 concentrado_dynamic_c256: 8.019 s
+r3 concentrado_static_c256: 8.045 s
+r3 concentrado_dynamic_c64: 8.192 s
+r3 concentrado_static_c64: 8.110 s
+r3 concentrado_dynamic_c16: 8.123 s
+r3 concentrado_static_c16: 8.163 s
+r3 concentrado_dynamic_c1: 8.106 s
+r3 concentrado_static_c1: 8.099 s
+r3 cumulos_dynamic_c33334: 8.734 s
+r3 cumulos_static_c33334: 8.739 s
+r3 cumulos_dynamic_c4096: 8.048 s
+r3 cumulos_static_c4096: 8.046 s
+r3 cumulos_dynamic_c1024: 7.893 s
+r3 cumulos_static_c1024: 8.107 s
+r3 cumulos_dynamic_c256: 7.950 s
+r3 cumulos_static_c256: 8.188 s
+r3 cumulos_dynamic_c64: 8.299 s
+r3 cumulos_static_c64: 8.019 s
+r3 cumulos_dynamic_c16: 8.013 s
+r3 cumulos_static_c16: 8.175 s
+r3 cumulos_dynamic_c1: 7.948 s
+r3 cumulos_static_c1: 7.984 s
+r4 cumulos_static_c1: 7.994 s
+r4 cumulos_dynamic_c1: 7.993 s
+r4 cumulos_static_c16: 8.004 s
+r4 cumulos_dynamic_c16: 8.151 s
+r4 cumulos_static_c64: 8.127 s
+r4 cumulos_dynamic_c64: 8.017 s
+r4 cumulos_static_c256: 8.223 s
+r4 cumulos_dynamic_c256: 7.924 s
+r4 cumulos_static_c1024: 8.031 s
+r4 cumulos_dynamic_c1024: 7.966 s
+r4 cumulos_static_c4096: 8.081 s
+r4 cumulos_dynamic_c4096: 7.909 s
+r4 cumulos_static_c33334: 8.912 s
+r4 cumulos_dynamic_c33334: 8.753 s
+r4 concentrado_static_c1: 8.506 s
+r4 concentrado_dynamic_c1: 8.452 s
+r4 concentrado_static_c16: 8.134 s
+r4 concentrado_dynamic_c16: 8.269 s
+r4 concentrado_static_c64: 8.087 s
+r4 concentrado_dynamic_c64: 8.034 s
+r4 concentrado_static_c256: 8.163 s
+r4 concentrado_dynamic_c256: 8.173 s
+r4 concentrado_static_c1024: 8.207 s
+r4 concentrado_dynamic_c1024: 8.310 s
+r4 concentrado_static_c4096: 8.506 s
+r4 concentrado_dynamic_c4096: 8.241 s
+r4 concentrado_static_c33334: 8.286 s
+r4 concentrado_dynamic_c33334: 8.263 s
+
+caso                          mediana     min     max        orden construccion    recorrido  integracion comunicacion
+cumulos_static_c1               7.984   6.278   8.007        0.053        0.081        7.842        0.006        0.000
+cumulos_dynamic_c1              7.959   6.659   8.076        0.054        0.082        7.816        0.006        0.000
+cumulos_static_c16              8.004   6.875   8.175        0.054        0.079        7.867        0.006        0.000
+cumulos_dynamic_c16             8.016   6.878   8.151        0.057        0.082        7.867        0.006        0.000
+cumulos_static_c64              8.127   6.983   8.401        0.054        0.077        7.985        0.006        0.000
+cumulos_dynamic_c64             7.959   7.079   8.299        0.056        0.083        7.812        0.006        0.000
+cumulos_static_c256             7.974   7.101   8.223        0.053        0.079        7.835        0.006        0.000
+cumulos_dynamic_c256            7.838   7.038   7.950        0.054        0.084        7.689        0.006        0.000
+cumulos_static_c1024            7.919   7.330   8.107        0.051        0.074        7.773        0.006        0.000
+cumulos_dynamic_c1024           7.775   7.255   7.966        0.054        0.081        7.637        0.006        0.000
+cumulos_static_c4096            7.892   7.306   8.081        0.050        0.074        7.764        0.006        0.000
+cumulos_dynamic_c4096           7.879   7.350   8.048        0.053        0.077        7.742        0.006        0.000
+cumulos_static_c33334           8.655   8.277   8.912        0.044        0.063        8.544        0.005        0.000
+cumulos_dynamic_c33334          8.734   8.287   8.753        0.044        0.063        8.619        0.005        0.000
+concentrado_static_c1           8.109   8.030   8.506        0.054        0.065        7.986        0.006        0.000
+concentrado_dynamic_c1          8.106   8.027   8.452        0.056        0.068        7.978        0.006        0.000
+concentrado_static_c16          8.134   7.984   8.166        0.054        0.066        8.007        0.006        0.000
+concentrado_dynamic_c16         8.123   8.000   8.269        0.055        0.067        7.995        0.006        0.000
+concentrado_static_c64          8.087   8.013   8.179        0.054        0.065        7.962        0.006        0.000
+concentrado_dynamic_c64         8.000   7.979   8.192        0.056        0.067        7.875        0.006        0.000
+concentrado_static_c256         8.045   7.939   8.376        0.054        0.064        7.922        0.006        0.000
+concentrado_dynamic_c256        8.019   7.897   8.173        0.055        0.068        7.890        0.006        0.000
+concentrado_static_c1024        8.060   8.021   8.492        0.052        0.062        7.940        0.006        0.000
+concentrado_dynamic_c1024       8.167   7.897   8.310        0.055        0.067        8.039        0.006        0.000
+concentrado_static_c4096        8.443   8.310   8.506        0.047        0.057        8.333        0.005        0.000
+concentrado_dynamic_c4096       8.224   8.103   8.283        0.051        0.061        8.105        0.006        0.000
+concentrado_static_c33334       8.163   8.096   8.503        0.051        0.061        8.045        0.006        0.000
+concentrado_dynamic_c33334      8.205   8.139   8.570        0.051        0.062        8.087        0.006        0.000

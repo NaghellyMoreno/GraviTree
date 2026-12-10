@@ -15,8 +15,10 @@ Tres corridas, en este orden
    Cada carpeta lleva una copia de resultados/equipos.csv, que --carpeta exige.
 3. resultados/schedule_alternado/ (unos 15 min): alternar.py corre static y dynamic
    seguidos en cada (repetición, distribución, p) e invierte el orden en cada repetición.
-     python resultados/schedule_alternado/alternar.py | tee resultados/schedule_alternado/alternar.log
-   Archivos: alternar.log (salida y resumen), totales.csv (una fila por corrida) y
+     python resultados/schedule_alternado/alternar.py --equipo mac-karen \
+         | tee resultados/schedule_alternado/mac-karen/alternar.log
+   alternar.py escribe en resultados/schedule_alternado/<equipo>/ (aquí). Se corrió con
+   mac-karen escrito en el código; después se le agregó --equipo. Archivos: alternar.log (salida y resumen), totales.csv (una fila por corrida) y
    corridas/ (el --timing de las 84 corridas).
 
 Por qué la tercera

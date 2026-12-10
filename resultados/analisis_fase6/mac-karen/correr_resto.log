@@ -1,0 +1,278 @@
+r0 cumulos_static_c1: 6.278 s
+r0 cumulos_dynamic_c1: 6.659 s
+r0 cumulos_static_c16: 6.875 s
+r0 cumulos_dynamic_c16: 6.878 s
+r0 cumulos_static_c64: 6.983 s
+r0 cumulos_dynamic_c64: 7.079 s
+r0 cumulos_static_c256: 7.101 s
+r0 cumulos_dynamic_c256: 7.038 s
+r0 cumulos_static_c1024: 7.330 s
+r0 cumulos_dynamic_c1024: 7.255 s
+r0 cumulos_static_c4096: 7.306 s
+r0 cumulos_dynamic_c4096: 7.350 s
+r0 cumulos_static_c33334: 8.277 s
+r0 cumulos_dynamic_c33334: 8.287 s
+r0 concentrado_static_c1: 8.030 s
+r0 concentrado_dynamic_c1: 8.119 s
+r0 concentrado_static_c16: 7.984 s
+r0 concentrado_dynamic_c16: 8.032 s
+r0 concentrado_static_c64: 8.179 s
+r0 concentrado_dynamic_c64: 8.000 s
+r0 concentrado_static_c256: 8.376 s
+r0 concentrado_dynamic_c256: 7.975 s
+r0 concentrado_static_c1024: 8.021 s
+r0 concentrado_dynamic_c1024: 7.897 s
+r0 concentrado_static_c4096: 8.310 s
+r0 concentrado_dynamic_c4096: 8.103 s
+r0 concentrado_static_c33334: 8.096 s
+r0 concentrado_dynamic_c33334: 8.139 s
+r1 concentrado_dynamic_c33334: 8.570 s
+r1 concentrado_static_c33334: 8.503 s
+r1 concentrado_dynamic_c4096: 8.283 s
+r1 concentrado_static_c4096: 8.485 s
+r1 concentrado_dynamic_c1024: 8.259 s
+r1 concentrado_static_c1024: 8.060 s
+r1 concentrado_dynamic_c256: 7.897 s
+r1 concentrado_static_c256: 7.939 s
+r1 concentrado_dynamic_c64: 7.997 s
+r1 concentrado_static_c64: 8.013 s
+r1 concentrado_dynamic_c16: 8.000 s
+r1 concentrado_static_c16: 8.166 s
+r1 concentrado_dynamic_c1: 8.069 s
+r1 concentrado_static_c1: 8.109 s
+r1 cumulos_dynamic_c33334: 8.586 s
+r1 cumulos_static_c33334: 8.655 s
+r1 cumulos_dynamic_c4096: 7.848 s
+r1 cumulos_static_c4096: 7.892 s
+r1 cumulos_dynamic_c1024: 7.775 s
+r1 cumulos_static_c1024: 7.845 s
+r1 cumulos_dynamic_c256: 7.838 s
+r1 cumulos_static_c256: 7.843 s
+r1 cumulos_dynamic_c64: 7.801 s
+r1 cumulos_static_c64: 8.401 s
+r1 cumulos_dynamic_c16: 8.016 s
+r1 cumulos_static_c16: 7.886 s
+r1 cumulos_dynamic_c1: 7.959 s
+r1 cumulos_static_c1: 7.890 s
+r2 cumulos_static_c1: 8.007 s
+r2 cumulos_dynamic_c1: 8.076 s
+r2 cumulos_static_c16: 8.099 s
+r2 cumulos_dynamic_c16: 8.074 s
+r2 cumulos_static_c64: 8.133 s
+r2 cumulos_dynamic_c64: 7.959 s
+r2 cumulos_static_c256: 7.974 s
+r2 cumulos_dynamic_c256: 7.791 s
+r2 cumulos_static_c1024: 7.919 s
+r2 cumulos_dynamic_c1024: 7.775 s
+r2 cumulos_static_c4096: 7.891 s
+r2 cumulos_dynamic_c4096: 7.879 s
+r2 cumulos_static_c33334: 8.610 s
+r2 cumulos_dynamic_c33334: 8.751 s
+r2 concentrado_static_c1: 8.379 s
+r2 concentrado_dynamic_c1: 8.027 s
+r2 concentrado_static_c16: 8.133 s
+r2 concentrado_dynamic_c16: 8.153 s
+r2 concentrado_static_c64: 8.016 s
+r2 concentrado_dynamic_c64: 7.979 s
+r2 concentrado_static_c256: 8.042 s
+r2 concentrado_dynamic_c256: 8.130 s
+r2 concentrado_static_c1024: 8.038 s
+r2 concentrado_dynamic_c1024: 8.043 s
+r2 concentrado_static_c4096: 8.334 s
+r2 concentrado_dynamic_c4096: 8.141 s
+r2 concentrado_static_c33334: 8.163 s
+r2 concentrado_dynamic_c33334: 8.144 s
+r3 concentrado_dynamic_c33334: 8.205 s
+r3 concentrado_static_c33334: 8.142 s
+r3 concentrado_dynamic_c4096: 8.224 s
+r3 concentrado_static_c4096: 8.443 s
+r3 concentrado_dynamic_c1024: 8.167 s
+r3 concentrado_static_c1024: 8.492 s
+r3 concentrado_dynamic_c256: 8.019 s
+r3 concentrado_static_c256: 8.045 s
+r3 concentrado_dynamic_c64: 8.192 s
+r3 concentrado_static_c64: 8.110 s
+r3 concentrado_dynamic_c16: 8.123 s
+r3 concentrado_static_c16: 8.163 s
+r3 concentrado_dynamic_c1: 8.106 s
+r3 concentrado_static_c1: 8.099 s
+r3 cumulos_dynamic_c33334: 8.734 s
+r3 cumulos_static_c33334: 8.739 s
+r3 cumulos_dynamic_c4096: 8.048 s
+r3 cumulos_static_c4096: 8.046 s
+r3 cumulos_dynamic_c1024: 7.893 s
+r3 cumulos_static_c1024: 8.107 s
+r3 cumulos_dynamic_c256: 7.950 s
+r3 cumulos_static_c256: 8.188 s
+r3 cumulos_dynamic_c64: 8.299 s
+r3 cumulos_static_c64: 8.019 s
+r3 cumulos_dynamic_c16: 8.013 s
+r3 cumulos_static_c16: 8.175 s
+r3 cumulos_dynamic_c1: 7.948 s
+r3 cumulos_static_c1: 7.984 s
+r4 cumulos_static_c1: 7.994 s
+r4 cumulos_dynamic_c1: 7.993 s
+r4 cumulos_static_c16: 8.004 s
+r4 cumulos_dynamic_c16: 8.151 s
+r4 cumulos_static_c64: 8.127 s
+r4 cumulos_dynamic_c64: 8.017 s
+r4 cumulos_static_c256: 8.223 s
+r4 cumulos_dynamic_c256: 7.924 s
+r4 cumulos_static_c1024: 8.031 s
+r4 cumulos_dynamic_c1024: 7.966 s
+r4 cumulos_static_c4096: 8.081 s
+r4 cumulos_dynamic_c4096: 7.909 s
+r4 cumulos_static_c33334: 8.912 s
+r4 cumulos_dynamic_c33334: 8.753 s
+r4 concentrado_static_c1: 8.506 s
+r4 concentrado_dynamic_c1: 8.452 s
+r4 concentrado_static_c16: 8.134 s
+r4 concentrado_dynamic_c16: 8.269 s
+r4 concentrado_static_c64: 8.087 s
+r4 concentrado_dynamic_c64: 8.034 s
+r4 concentrado_static_c256: 8.163 s
+r4 concentrado_dynamic_c256: 8.173 s
+r4 concentrado_static_c1024: 8.207 s
+r4 concentrado_dynamic_c1024: 8.310 s
+r4 concentrado_static_c4096: 8.506 s
+r4 concentrado_dynamic_c4096: 8.241 s
+r4 concentrado_static_c33334: 8.286 s
+r4 concentrado_dynamic_c33334: 8.263 s
+
+caso                          mediana     min     max        orden construccion    recorrido  integracion comunicacion
+cumulos_static_c1               7.984   6.278   8.007        0.053        0.081        7.842        0.006        0.000
+cumulos_dynamic_c1              7.959   6.659   8.076        0.054        0.082        7.816        0.006        0.000
+cumulos_static_c16              8.004   6.875   8.175        0.054        0.079        7.867        0.006        0.000
+cumulos_dynamic_c16             8.016   6.878   8.151        0.057        0.082        7.867        0.006        0.000
+cumulos_static_c64              8.127   6.983   8.401        0.054        0.077        7.985        0.006        0.000
+cumulos_dynamic_c64             7.959   7.079   8.299        0.056        0.083        7.812        0.006        0.000
+cumulos_static_c256             7.974   7.101   8.223        0.053        0.079        7.835        0.006        0.000
+cumulos_dynamic_c256            7.838   7.038   7.950        0.054        0.084        7.689        0.006        0.000
+cumulos_static_c1024            7.919   7.330   8.107        0.051        0.074        7.773        0.006        0.000
+cumulos_dynamic_c1024           7.775   7.255   7.966        0.054        0.081        7.637        0.006        0.000
+cumulos_static_c4096            7.892   7.306   8.081        0.050        0.074        7.764        0.006        0.000
+cumulos_dynamic_c4096           7.879   7.350   8.048        0.053        0.077        7.742        0.006        0.000
+cumulos_static_c33334           8.655   8.277   8.912        0.044        0.063        8.544        0.005        0.000
+cumulos_dynamic_c33334          8.734   8.287   8.753        0.044        0.063        8.619        0.005        0.000
+concentrado_static_c1           8.109   8.030   8.506        0.054        0.065        7.986        0.006        0.000
+concentrado_dynamic_c1          8.106   8.027   8.452        0.056        0.068        7.978        0.006        0.000
+concentrado_static_c16          8.134   7.984   8.166        0.054        0.066        8.007        0.006        0.000
+concentrado_dynamic_c16         8.123   8.000   8.269        0.055        0.067        7.995        0.006        0.000
+concentrado_static_c64          8.087   8.013   8.179        0.054        0.065        7.962        0.006        0.000
+concentrado_dynamic_c64         8.000   7.979   8.192        0.056        0.067        7.875        0.006        0.000
+concentrado_static_c256         8.045   7.939   8.376        0.054        0.064        7.922        0.006        0.000
+concentrado_dynamic_c256        8.019   7.897   8.173        0.055        0.068        7.890        0.006        0.000
+concentrado_static_c1024        8.060   8.021   8.492        0.052        0.062        7.940        0.006        0.000
+concentrado_dynamic_c1024       8.167   7.897   8.310        0.055        0.067        8.039        0.006        0.000
+concentrado_static_c4096        8.443   8.310   8.506        0.047        0.057        8.333        0.005        0.000
+concentrado_dynamic_c4096       8.224   8.103   8.283        0.051        0.061        8.105        0.006        0.000
+concentrado_static_c33334       8.163   8.096   8.503        0.051        0.061        8.045        0.006        0.000
+concentrado_dynamic_c33334      8.205   8.139   8.570        0.051        0.062        8.087        0.006        0.000
+r0 openmp_p1_t0.3: 77.651 s
+r0 openmp_p1_t0.5: 24.072 s
+r0 openmp_p1_t0.7: 9.776 s
+r0 openmp_p6_t0.3: 23.359 s
+r0 openmp_p6_t0.5: 7.339 s
+r0 openmp_p6_t0.7: 3.305 s
+r0 mpi_p1_t0.3: 121.888 s
+r0 mpi_p1_t0.5: 35.556 s
+r0 mpi_p1_t0.7: 15.785 s
+r0 mpi_p6_t0.3: 53.154 s
+r0 mpi_p6_t0.5: 15.437 s
+r0 mpi_p6_t0.7: 7.295 s
+r1 mpi_p6_t0.7: 7.310 s
+r1 mpi_p6_t0.5: 15.478 s
+r1 mpi_p6_t0.3: 55.934 s
+r1 mpi_p1_t0.7: 16.415 s
+r1 mpi_p1_t0.5: 35.792 s
+r1 mpi_p1_t0.3: 121.363 s
+r1 openmp_p6_t0.7: 2.961 s
+r1 openmp_p6_t0.5: 7.114 s
+r1 openmp_p6_t0.3: 23.607 s
+r1 openmp_p1_t0.7: 10.336 s
+r1 openmp_p1_t0.5: 24.541 s
+r1 openmp_p1_t0.3: 76.083 s
+r2 openmp_p1_t0.3: 75.643 s
+r2 openmp_p1_t0.5: 24.340 s
+r2 openmp_p1_t0.7: 9.796 s
+r2 openmp_p6_t0.3: 23.098 s
+r2 openmp_p6_t0.5: 7.337 s
+r2 openmp_p6_t0.7: 3.262 s
+r2 mpi_p1_t0.3: 122.057 s
+r2 mpi_p1_t0.5: 35.216 s
+r2 mpi_p1_t0.7: 15.704 s
+r2 mpi_p6_t0.3: 52.944 s
+r2 mpi_p6_t0.5: 15.428 s
+r2 mpi_p6_t0.7: 7.380 s
+
+caso                          mediana     min     max        orden construccion    recorrido  integracion comunicacion
+openmp_p1_t0.3                 76.083  75.643  77.651        0.085        0.120       75.871        0.007        0.000
+openmp_p1_t0.5                 24.340  24.072  24.541        0.086        0.120       24.130        0.007        0.000
+openmp_p1_t0.7                  9.796   9.776  10.336        0.085        0.120        9.584        0.008        0.000
+openmp_p6_t0.3                 23.359  23.098  23.607        0.052        0.075       23.227        0.006        0.000
+openmp_p6_t0.5                  7.337   7.114   7.339        0.053        0.078        7.195        0.006        0.000
+openmp_p6_t0.7                  3.262   2.961   3.305        0.054        0.079        3.123        0.006        0.000
+mpi_p1_t0.3                   121.888 121.363 122.057        0.279        0.177      121.417        0.009        0.006
+mpi_p1_t0.5                    35.556  35.216  35.792        0.277        0.177       35.085        0.009        0.007
+mpi_p1_t0.7                    15.785  15.704  16.415        0.276        0.177       15.315        0.010        0.006
+mpi_p6_t0.3                    53.154  52.944  55.934        0.116        0.347       38.941        0.006       14.345
+mpi_p6_t0.5                    15.437  15.428  15.478        0.111        0.411       11.585        0.007        3.344
+mpi_p6_t0.7                     7.310   7.295   7.380        0.111        0.369        5.305        0.007        1.497
+openmp uniforme N = 20000 p = 1: mediana 0.7259 s (de 0.7215 a 0.7582), speedup 1.00
+openmp uniforme N = 20000 p = 2: mediana 0.4790 s (de 0.4716 a 0.4813), speedup 1.52
+openmp uniforme N = 20000 p = 4: mediana 0.2829 s (de 0.2805 a 0.3094), speedup 2.57
+openmp uniforme N = 20000 p = 6: mediana 0.2144 s (de 0.2117 a 0.2217), speedup 3.39
+openmp uniforme N = 20000 p = 8: mediana 0.2275 s (de 0.2242 a 0.2308), speedup 3.19
+openmp uniforme N = 20000 p = 12: mediana 0.2412 s (de 0.2397 a 0.2446), speedup 3.01
+openmp uniforme N = 20000 p = 16: mediana 0.2615 s (de 0.2600 a 0.2634), speedup 2.78
+openmp uniforme N = 50000 p = 1: mediana 2.0502 s (de 2.0317 a 2.0601), speedup 1.00
+openmp uniforme N = 50000 p = 2: mediana 1.3567 s (de 1.3393 a 1.3574), speedup 1.51
+openmp uniforme N = 50000 p = 4: mediana 0.7936 s (de 0.7902 a 0.7968), speedup 2.58
+openmp uniforme N = 50000 p = 6: mediana 0.5743 s (de 0.5734 a 0.6473), speedup 3.57
+openmp uniforme N = 50000 p = 8: mediana 0.5991 s (de 0.5989 a 0.6853), speedup 3.42
+openmp uniforme N = 50000 p = 12: mediana 0.6786 s (de 0.6781 a 0.6798), speedup 3.02
+openmp uniforme N = 50000 p = 16: mediana 0.6364 s (de 0.6340 a 0.6939), speedup 3.22
+openmp uniforme N = 1000000 p = 1: mediana 58.0008 s (de 57.6823 a 58.1831), speedup 1.00
+openmp uniforme N = 1000000 p = 2: mediana 40.0236 s (de 39.9179 a 40.1286), speedup 1.45
+openmp uniforme N = 1000000 p = 4: mediana 24.7816 s (de 24.7292 a 24.8153), speedup 2.34
+openmp uniforme N = 1000000 p = 6: mediana 18.3738 s (de 18.3285 a 18.4068), speedup 3.16
+openmp uniforme N = 1000000 p = 8: mediana 18.7024 s (de 18.6752 a 19.2367), speedup 3.10
+openmp uniforme N = 1000000 p = 12: mediana 19.2635 s (de 18.9942 a 19.7213), speedup 3.01
+openmp uniforme N = 1000000 p = 16: mediana 19.9455 s (de 19.7749 a 20.0050), speedup 2.91
+openmp uniforme N = 33334 p = 1: mediana 1.2917 s (de 1.2559 a 1.4130), speedup 1.00
+openmp uniforme N = 66668 p = 2: mediana 1.9213 s (de 1.9194 a 1.9625), speedup —
+openmp uniforme N = 133336 p = 4: mediana 2.8320 s (de 2.7343 a 2.8452), speedup —
+openmp uniforme N = 200004 p = 6: mediana 3.5192 s (de 3.4882 a 3.5965), speedup —
+py: build/py/gravitree_secuencial
+py: build/py/gravitree_multiprocessing
+base_c concentrado N = 200000 p = 1: mediana 16.3239 s (de 16.1796 a 16.6429), speedup 1.00
+openmp concentrado N = 200000 p = 1: mediana 24.8975 s (de 24.1320 a 24.9777), speedup 1.00
+openmp concentrado N = 200000 p = 2: mediana 16.9918 s (de 16.8610 a 17.0821), speedup 1.47
+openmp concentrado N = 200000 p = 4: mediana 10.0999 s (de 10.0583 a 10.1363), speedup 2.47
+openmp concentrado N = 200000 p = 6: mediana 7.4517 s (de 7.4328 a 7.5168), speedup 3.34
+openmp concentrado N = 200000 p = 8: mediana 7.6053 s (de 7.5739 a 7.6377), speedup 3.27
+openmp concentrado N = 200000 p = 12: mediana 7.7138 s (de 7.7111 a 7.7652), speedup 3.23
+openmp concentrado N = 200000 p = 16: mediana 7.7095 s (de 7.7074 a 7.9430), speedup 3.23
+pthreads concentrado N = 200000 p = 1: mediana 16.6329 s (de 16.5248 a 16.7581), speedup 1.00
+pthreads concentrado N = 200000 p = 2: mediana 11.2436 s (de 11.1162 a 11.4436), speedup 1.48
+pthreads concentrado N = 200000 p = 4: mediana 7.0370 s (de 6.9773 a 7.2180), speedup 2.36
+pthreads concentrado N = 200000 p = 6: mediana 5.3914 s (de 5.3629 a 5.4523), speedup 3.09
+pthreads concentrado N = 200000 p = 8: mediana 5.5376 s (de 5.4195 a 5.5422), speedup 3.00
+pthreads concentrado N = 200000 p = 12: mediana 5.5418 s (de 5.5198 a 5.5688), speedup 3.00
+pthreads concentrado N = 200000 p = 16: mediana 5.5657 s (de 5.4959 a 5.6241), speedup 2.99
+base_python concentrado N = 200000 p = 1: mediana 37.7378 s (de 37.7094 a 38.6764), speedup 1.00
+multiprocessing concentrado N = 200000 p = 1: mediana 38.3196 s (de 37.6937 a 38.5375), speedup 1.00
+multiprocessing concentrado N = 200000 p = 2: mediana 26.0031 s (de 25.9769 a 26.2225), speedup 1.47
+multiprocessing concentrado N = 200000 p = 4: mediana 17.6244 s (de 17.2693 a 17.9989), speedup 2.17
+multiprocessing concentrado N = 200000 p = 6: mediana 13.5251 s (de 13.4357 a 14.3149), speedup 2.83
+multiprocessing concentrado N = 200000 p = 8: mediana 13.4848 s (de 13.4785 a 14.2415), speedup 2.84
+multiprocessing concentrado N = 200000 p = 12: mediana 13.9484 s (de 13.5219 a 14.0617), speedup 2.75
+multiprocessing concentrado N = 200000 p = 16: mediana 14.1754 s (de 14.0757 a 14.2172), speedup 2.70
+mpi concentrado N = 200000 p = 1: mediana 38.3483 s (de 37.9703 a 39.1947), speedup 1.00
+mpi concentrado N = 200000 p = 2: mediana 26.7429 s (de 26.5961 a 26.9124), speedup 1.43
+mpi concentrado N = 200000 p = 4: mediana 18.0952 s (de 18.0663 a 18.1262), speedup 2.12
+mpi concentrado N = 200000 p = 6: mediana 14.6632 s (de 14.4118 a 14.7463), speedup 2.62
+mpi concentrado N = 200000 p = 8: mediana 14.9116 s (de 14.8250 a 14.9457), speedup 2.57
+mpi concentrado N = 200000 p = 12: mediana 15.1022 s (de 15.0817 a 15.2540), speedup 2.54
+mpi concentrado N = 200000 p = 16: mediana 15.3181 s (de 15.1992 a 15.5416), speedup 2.50
+terminado: 2026-12-10 11:11

@@ -1,0 +1,26 @@
+r0 secuencial_p1_rendimiento: 7.177 s
+r0 openmp_p4_rendimiento: 3.700 s
+r0 secuencial_p1_eficiencia: 36.244 s
+r0 openmp_p4_eficiencia: 15.839 s
+r1 openmp_p4_eficiencia: 15.751 s
+r1 secuencial_p1_eficiencia: 36.198 s
+r1 openmp_p4_rendimiento: 3.495 s
+r1 secuencial_p1_rendimiento: 7.113 s
+r2 secuencial_p1_rendimiento: 7.150 s
+r2 openmp_p4_rendimiento: 4.058 s
+r2 secuencial_p1_eficiencia: 36.468 s
+r2 openmp_p4_eficiencia: 15.966 s
+r3 openmp_p4_eficiencia: 16.305 s
+r3 secuencial_p1_eficiencia: 34.996 s
+r3 openmp_p4_rendimiento: 3.948 s
+r3 secuencial_p1_rendimiento: 7.274 s
+r4 secuencial_p1_rendimiento: 7.284 s
+r4 openmp_p4_rendimiento: 4.116 s
+r4 secuencial_p1_eficiencia: 28.159 s
+r4 openmp_p4_eficiencia: 14.929 s
+
+caso                          mediana     min     max        orden construccion    recorrido  integracion comunicacion
+secuencial_p1_rendimiento       7.177   7.113   7.284        0.061        0.115        6.996        0.005        0.000
+openmp_p4_rendimiento           3.948   3.495   4.116        0.050        0.057        3.835        0.006        0.000
+secuencial_p1_eficiencia       36.198  28.159  36.468        0.268        0.497       35.375        0.032        0.000
+openmp_p4_eficiencia           15.839  14.929  16.305        0.198        0.229       15.382        0.031        0.000

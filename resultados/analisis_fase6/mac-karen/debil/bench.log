@@ -1,0 +1,4 @@
+openmp uniforme N = 33334 p = 1: mediana 1.2917 s (de 1.2559 a 1.4130), speedup 1.00
+openmp uniforme N = 66668 p = 2: mediana 1.9213 s (de 1.9194 a 1.9625), speedup —
+openmp uniforme N = 133336 p = 4: mediana 2.8320 s (de 2.7343 a 2.8452), speedup —
+openmp uniforme N = 200004 p = 6: mediana 3.5192 s (de 3.4882 a 3.5965), speedup —
