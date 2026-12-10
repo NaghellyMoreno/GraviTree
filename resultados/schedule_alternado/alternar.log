@@ -1,0 +1,100 @@
+r0 uniforme p=1 static: 9.599 s
+r0 uniforme p=1 dynamic: 9.411 s
+r0 uniforme p=2 static: 5.967 s
+r0 uniforme p=2 dynamic: 6.223 s
+r0 uniforme p=4 static: 3.879 s
+r0 uniforme p=4 dynamic: 3.943 s
+r0 uniforme p=6 static: 2.935 s
+r0 uniforme p=6 dynamic: 2.897 s
+r0 uniforme p=8 static: 3.150 s
+r0 uniforme p=8 dynamic: 2.975 s
+r0 uniforme p=12 static: 3.215 s
+r0 uniforme p=12 dynamic: 3.025 s
+r0 uniforme p=16 static: 3.185 s
+r0 uniforme p=16 dynamic: 3.052 s
+r0 cumulos p=1 static: 23.582 s
+r0 cumulos p=1 dynamic: 23.247 s
+r0 cumulos p=2 static: 16.630 s
+r0 cumulos p=2 dynamic: 16.528 s
+r0 cumulos p=4 static: 10.386 s
+r0 cumulos p=4 dynamic: 10.247 s
+r0 cumulos p=6 static: 7.696 s
+r0 cumulos p=6 dynamic: 7.488 s
+r0 cumulos p=8 static: 7.658 s
+r0 cumulos p=8 dynamic: 7.540 s
+r0 cumulos p=12 static: 7.959 s
+r0 cumulos p=12 dynamic: 7.708 s
+r0 cumulos p=16 static: 7.711 s
+r0 cumulos p=16 dynamic: 7.645 s
+r1 uniforme p=1 dynamic: 10.303 s
+r1 uniforme p=1 static: 9.979 s
+r1 uniforme p=2 dynamic: 6.798 s
+r1 uniforme p=2 static: 6.837 s
+r1 uniforme p=4 dynamic: 4.103 s
+r1 uniforme p=4 static: 4.145 s
+r1 uniforme p=6 dynamic: 3.186 s
+r1 uniforme p=6 static: 3.260 s
+r1 uniforme p=8 dynamic: 3.453 s
+r1 uniforme p=8 static: 3.399 s
+r1 uniforme p=12 dynamic: 3.380 s
+r1 uniforme p=12 static: 3.499 s
+r1 uniforme p=16 dynamic: 3.422 s
+r1 uniforme p=16 static: 3.461 s
+r1 cumulos p=1 dynamic: 24.171 s
+r1 cumulos p=1 static: 23.865 s
+r1 cumulos p=2 dynamic: 16.660 s
+r1 cumulos p=2 static: 16.676 s
+r1 cumulos p=4 dynamic: 9.685 s
+r1 cumulos p=4 static: 9.807 s
+r1 cumulos p=6 dynamic: 7.260 s
+r1 cumulos p=6 static: 7.389 s
+r1 cumulos p=8 dynamic: 7.551 s
+r1 cumulos p=8 static: 8.287 s
+r1 cumulos p=12 dynamic: 7.892 s
+r1 cumulos p=12 static: 7.955 s
+r1 cumulos p=16 dynamic: 7.795 s
+r1 cumulos p=16 static: 7.884 s
+r2 uniforme p=1 static: 10.405 s
+r2 uniforme p=1 dynamic: 10.159 s
+r2 uniforme p=2 static: 6.965 s
+r2 uniforme p=2 dynamic: 6.956 s
+r2 uniforme p=4 static: 4.706 s
+r2 uniforme p=4 dynamic: 4.489 s
+r2 uniforme p=6 static: 3.452 s
+r2 uniforme p=6 dynamic: 3.476 s
+r2 uniforme p=8 static: 3.444 s
+r2 uniforme p=8 dynamic: 3.381 s
+r2 uniforme p=12 static: 3.690 s
+r2 uniforme p=12 dynamic: 3.575 s
+r2 uniforme p=16 static: 3.644 s
+r2 uniforme p=16 dynamic: 3.435 s
+r2 cumulos p=1 static: 25.192 s
+r2 cumulos p=1 dynamic: 24.148 s
+r2 cumulos p=2 static: 17.399 s
+r2 cumulos p=2 dynamic: 17.804 s
+r2 cumulos p=4 static: 9.781 s
+r2 cumulos p=4 dynamic: 9.889 s
+r2 cumulos p=6 static: 7.161 s
+r2 cumulos p=6 dynamic: 7.242 s
+r2 cumulos p=8 static: 7.534 s
+r2 cumulos p=8 dynamic: 7.509 s
+r2 cumulos p=12 static: 7.920 s
+r2 cumulos p=12 dynamic: 7.870 s
+r2 cumulos p=16 static: 7.969 s
+r2 cumulos p=16 dynamic: 7.754 s
+
+dist       p  dynamic   static  st/dy  sp dy  sp st  st/dy por repetición
+uniforme   1   10.159    9.979  0.982   1.00   1.00  1.020 0.969 1.024
+uniforme   2    6.798    6.837  1.006   1.49   1.46  0.959 1.006 1.001
+uniforme   4    4.103    4.145  1.010   2.48   2.41  0.984 1.010 1.048
+uniforme   6    3.186    3.260  1.023   3.19   3.06  1.013 1.023 0.993
+uniforme   8    3.381    3.399  1.005   3.00   2.94  1.059 0.984 1.018
+uniforme  12    3.380    3.499  1.035   3.01   2.85  1.063 1.035 1.032
+uniforme  16    3.422    3.461  1.011   2.97   2.88  1.043 1.011 1.061
+cumulos    1   24.148   23.865  0.988   1.00   1.00  1.014 0.987 1.043
+cumulos    2   16.660   16.676  1.001   1.45   1.43  1.006 1.001 0.977
+cumulos    4    9.889    9.807  0.992   2.44   2.43  1.014 1.013 0.989
+cumulos    6    7.260    7.389  1.018   3.33   3.23  1.028 1.018 0.989
+cumulos    8    7.540    7.658  1.016   3.20   3.12  1.016 1.097 1.003
+cumulos   12    7.870    7.955  1.011   3.07   3.00  1.033 1.008 1.006
+cumulos   16    7.754    7.884  1.017   3.11   3.03  1.009 1.012 1.028

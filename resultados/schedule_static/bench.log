@@ -1,0 +1,14 @@
+openmp uniforme N = 200000 p = 1: mediana 10.3009 s (de 10.0640 a 11.5152), speedup 1.00
+openmp uniforme N = 200000 p = 2: mediana 6.8961 s (de 5.6940 a 7.5292), speedup 1.49
+openmp uniforme N = 200000 p = 4: mediana 3.9423 s (de 3.7401 a 4.4196), speedup 2.61
+openmp uniforme N = 200000 p = 6: mediana 3.4008 s (de 3.0481 a 55.3671), speedup 3.03
+openmp uniforme N = 200000 p = 8: mediana 3.2213 s (de 2.9204 a 3.7252), speedup 3.20
+openmp uniforme N = 200000 p = 12: mediana 3.0774 s (de 2.9832 a 3.9157), speedup 3.35
+openmp uniforme N = 200000 p = 16: mediana 3.1050 s (de 2.9826 a 3.7440), speedup 3.32
+openmp cumulos N = 200000 p = 1: mediana 22.9113 s (de 22.7990 a 26.0006), speedup 1.00
+openmp cumulos N = 200000 p = 2: mediana 15.4664 s (de 15.3404 a 18.0676), speedup 1.48
+openmp cumulos N = 200000 p = 4: mediana 9.6335 s (de 9.2818 a 10.8218), speedup 2.38
+openmp cumulos N = 200000 p = 6: mediana 7.4933 s (de 6.9825 a 7.7999), speedup 3.06
+openmp cumulos N = 200000 p = 8: mediana 7.6044 s (de 7.5205 a 7.9070), speedup 3.01
+openmp cumulos N = 200000 p = 12: mediana 7.8796 s (de 7.2515 a 8.3192), speedup 2.91
+openmp cumulos N = 200000 p = 16: mediana 7.8244 s (de 7.5714 a 8.6847), speedup 2.93
