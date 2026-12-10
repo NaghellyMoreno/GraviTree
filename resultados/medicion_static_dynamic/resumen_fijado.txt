@@ -1,0 +1,6 @@
+libre    dyn64       5.044 (4.937-5.187)  x1.000
+libre    sta64       6.018 (5.770-6.227)  x1.193
+libre    stabloque   5.962 (5.877-6.208)  x1.182
+nucleos  dyn64       5.050 (4.868-5.244)  x1.000
+nucleos  sta64       5.927 (5.762-6.153)  x1.174
+nucleos  stabloque   6.077 (5.842-6.341)  x1.203

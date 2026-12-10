@@ -1,0 +1,25 @@
+dist         p   variante    n  recorrido med (min-max)       × dyn64   total med
+cumulos       6  dyn64       5   5.055 ( 4.783- 5.257)   1.000    5.154
+cumulos       6  dyn512      5   5.135 ( 4.924- 5.204)   1.016    5.237
+cumulos       6  dyn2048     5   4.851 ( 4.688- 5.079)   0.960    4.944
+cumulos       6  sta64       5   5.933 ( 5.361- 6.116)   1.174    6.032
+cumulos       6  stabloque   5   5.938 ( 5.893- 6.323)   1.175    6.036
+
+cumulos      12  dyn64       5   3.708 ( 3.586- 3.740)   1.000    3.813
+cumulos      12  dyn512      5   3.715 ( 3.699- 3.730)   1.002    3.830
+cumulos      12  dyn2048     5   3.792 ( 3.716- 3.866)   1.023    3.911
+cumulos      12  sta64       5   3.774 ( 3.637- 3.981)   1.018    3.865
+cumulos      12  stabloque   5   4.162 ( 4.074- 4.273)   1.122    4.283
+
+concentrado   6  dyn64       5   5.443 ( 5.392- 5.499)   1.000    5.537
+concentrado   6  dyn512      5   5.541 ( 5.157- 5.693)   1.018    5.638
+concentrado   6  dyn2048     5   5.297 ( 5.225- 5.502)   0.973    5.386
+concentrado   6  sta64       5   6.316 ( 6.137- 6.601)   1.160    6.400
+concentrado   6  stabloque   5   6.261 ( 5.943- 6.438)   1.150    6.346
+
+concentrado  12  dyn64       5   3.900 ( 3.849- 3.990)   1.000    3.979
+concentrado  12  dyn512      5   4.006 ( 3.938- 4.066)   1.027    4.125
+concentrado  12  dyn2048     5   4.137 ( 4.026- 4.187)   1.061    4.256
+concentrado  12  sta64       5   4.143 ( 3.881- 4.341)   1.062    4.282
+concentrado  12  stabloque   5   4.387 ( 4.255- 4.478)   1.125    4.525
+

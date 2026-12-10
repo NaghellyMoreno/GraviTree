@@ -93,8 +93,9 @@ segundos por paso, sin el paso 0 (de --timing):
   comunicacion: comunicacion / (recorrido + comunicacion) = 0,23 en cúmulos y 0,24 en
   concentrado, como predice resultados/medicion_balance_mpi/ para cúmulos con p = 6
   (0,224).
-- Con p = 12, static tarda menos que dynamic (0,387 frente a 0,440 s por paso en
-  cúmulos); no se investigó por qué.
+- Con p = 12, static tardó menos que dynamic (0,387 frente a 0,440 s por paso en
+  cúmulos), pero con 5 repeticiones no se repite: static es 2-6 % más lento, y la corrida
+  rara fue la de dynamic (resultados/medicion_static_dynamic/README.txt).
 - No se antepone mpirun a build/py/gravitree_mpi: ya hace «mpirun -n p» por dentro.
   Con «mpirun -n 6 build/py/gravitree_mpi ... -p 6» se lanzan 36 procesos: esa corrida
   (datos/v2doble_*.cpu.csv) tardó 235 s en cúmulos en vez de 49 s.

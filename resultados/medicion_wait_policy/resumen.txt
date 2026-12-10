@@ -1,0 +1,17 @@
+dist       p   variante     n   orden  constr  orden+c  recorrido  total
+cumulos     6  omp          5   0.043   0.049   0.092    4.921    5.026
+cumulos     6  omp_passive  5   0.067   0.102   0.169    4.838    5.019
+cumulos     6  pth          5   0.087   0.128   0.215    4.858    5.094
+
+cumulos    12  omp          5   0.057   0.073   0.136    3.794    3.952
+cumulos    12  omp_passive  5   0.095   0.149   0.244    3.795    4.058
+cumulos    12  pth          5   0.142   0.223   0.364    3.811    4.220
+
+uniforme    6  omp          5   0.041   0.042   0.083    2.281    2.375
+uniforme    6  omp_passive  5   0.068   0.084   0.151    2.236    2.405
+uniforme    6  pth          5   0.083   0.106   0.189    2.241    2.448
+
+uniforme   12  omp          5   0.038   0.044   0.081    1.660    1.748
+uniforme   12  omp_passive  5   0.092   0.120   0.212    1.710    1.940
+uniforme   12  pth          5   0.140   0.180   0.323    1.710    2.055
+
