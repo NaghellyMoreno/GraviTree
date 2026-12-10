@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>GraviTree · Presentación</title>
-<!-- Sin recursos de internet: la sustentación es sin conexión. marca/ la llena `make web`.
+<!-- Sin recursos de internet: la sustentación es sin conexión. marca/ y resultados/ los llena `make web`.
      El script es clásico (no módulo) para que funcione al abrir el archivo con file://.
      Las cifras salen de docs/PLAN_DESARROLLO.md (sección 8) y docs/ALGORITMO.md.
      Sustentación de 20 minutos: data-min es el tiempo de cada lámina (suman 19,5) y el
@@ -218,11 +218,11 @@
     <li><b>Registro</b><span>Cada prompt en <code>docs/PROMPTS.md</code>, con las correcciones a mano.</span></li>
   </ol>
   <div class="cifras">
-    <div class="cifra"><b>198</b><span>commits en <code>main</code></span></div>
-    <div class="cifra"><b>26</b><span>pull requests fusionados</span></div>
-    <div class="cifra"><b>94</b><span>prompts registrados en <code>PROMPTS.md</code></span></div>
+    <div class="cifra"><b>229</b><span>commits en <code>main</code></span></div>
+    <div class="cifra"><b>30</b><span>pull requests fusionados</span></div>
+    <div class="cifra"><b>111</b><span>prompts registrados en <code>PROMPTS.md</code></span></div>
   </div>
-  <p class="mute" style="font-size:14px">Cifras al 9 de diciembre de 2026. Bibliotecas permitidas: NumPy, Numba, mpi4py, OpenMP, pthreads y CUDA/Thrust; ninguna otra.</p>
+  <p class="mute" style="font-size:14px">Cifras al 10 de diciembre de 2026. Bibliotecas permitidas: NumPy, Numba, mpi4py, OpenMP, pthreads y CUDA/Thrust; ninguna otra.</p>
 </section>
 
 <!-- 9 · Fases del plan -->
@@ -234,9 +234,9 @@
     <li class="cerrada"><b>2 · Dominio en Python</b>Y la versión secuencial de Python<span class="estado">Karen · <code>v0.3-dominio-python</code></span></li>
     <li class="cerrada"><b>3 · Memoria compartida</b>v1, v3 y v4<span class="estado">Karen (v1, v4), Camila (v3) · <code>v0.4-memoria-compartida</code></span></li>
     <li class="cerrada"><b>4 · Distribuida y GPU</b>v2 y v5<span class="estado">Karen (v2), Camila (v5) · <code>v0.5-distribuida-gpu</code></span></li>
-    <li class="curso"><b>5 · Verificación integral</b>Las cinco versiones, tres distribuciones<span class="estado">Ambas · <code>v0.9-verificado</code> · en curso</span></li>
-    <li class="curso"><b>6 · Medición y análisis</b>Escalado, fases y GPU<span class="estado">Ambas · en curso</span></li>
-    <li><b>7 · Documentación y entrega</b>Informe, presentación y cuaderno<span class="estado">Ambas · <code>v1.0</code></span></li>
+    <li class="cerrada"><b>5 · Verificación integral</b>Las cinco versiones, tres distribuciones<span class="estado">Ambas · <code>v0.9-verificado</code></span></li>
+    <li class="cerrada"><b>6 · Medición y análisis</b>Escalado, fases y GPU<span class="estado">Ambas · <code>v0.9.1-analizado</code></span></li>
+    <li class="cerrada"><b>7 · Documentación y entrega</b>Informe, presentación y cuaderno<span class="estado">Ambas · <code>v1.0</code></span></li>
   </ol>
   <p class="mute" style="font-size:15px">Las fases 3 y 4 solo dependen de las anteriores: sus versiones se hicieron en paralelo entre las dos. Plan completo: <code>docs/PLAN_DESARROLLO.md</code>.</p>
 </section>
@@ -276,7 +276,7 @@
       <li>Distribuciones uniforme y de cúmulos, <b>N = 200 000</b>, θ = 0,5, semilla 42.</li>
       <li>10 pasos medidos (del 1 al 10; el paso 0 es el cálculo inicial de fuerzas), sin <code>--energy</code>.</li>
       <li><b>p = 1, 2, 4, 6, 8, 12 y 16</b>: por debajo, en y por encima de los núcleos y de los hilos.</li>
-      <li>Variante por defecto: <code>compartida</code> (v1), <code>conteo</code> (v2), <code>dynamic</code> (v3).</li>
+      <li>Variante por defecto: <code>compartida</code> (v1), <code>conteo</code> (v2), <code>dynamic</code> (v3; en pc2-camila, <code>static</code> tarda 12–19 % más con p = 6 y 8).</li>
       <li><b>3 repeticiones</b> y se publica la mediana del tiempo total. Primero todas las p y después la siguiente repetición.</li>
       <li><code>make bench EQUIPO=&lt;etiqueta&gt;</code> corre las seis versiones de CPU; v5 se mide en el cuaderno de Colab.</li>
     </ul>
@@ -285,8 +285,10 @@
         <table>
           <thead><tr><th>Equipo</th><th>Procesador</th><th>Núcleos / hilos</th></tr></thead>
           <tbody>
+            <tr><td><code>pc1-karen</code></td><td>AMD Ryzen 7 5700X</td><td class="n">8 / 16</td></tr>
+            <tr><td><code>pc2-camila</code></td><td>AMD Ryzen 5 5600X (WSL2)</td><td class="n">6 / 12</td></tr>
             <tr><td><code>mac-karen</code></td><td>Apple A18 Pro</td><td class="n">6 / 6</td></tr>
-            <tr><td><code>pc2-camila</code></td><td>AMD Ryzen 5 5600X</td><td class="n">6 / 12</td></tr>
+            <tr><td><code>portatil-camila</code></td><td>Intel Core i5-6300U</td><td class="n">2 / 4</td></tr>
             <tr><td><code>colab-t4</code></td><td>GPU Tesla T4 (v5)</td><td class="n">—</td></tr>
           </tbody>
         </table>
@@ -299,9 +301,8 @@
 </section>
 
 <!-- ===== Resultados: bloque de Karen (láminas 12 a 16, unos 5,5 minutos) =====
-     Cada <div class="hueco"> se reemplaza por su contenido (figuras de docs/informe/figuras
-     o cifras de resultados/). Si cambia el número de láminas, ajustar data-min para que el
-     total siga cerca de 20. -->
+     Las gráficas las dibuja js/laminas.js con los CSV de resultados/ (make web). Si cambia el
+     número de láminas, ajustar data-min para que el total siga cerca de 20. -->
 
 <!-- 12 · Resultados -->
 <section class="lamina" id="resultados" data-min="0.5" aria-labelledby="t-resultados">
@@ -315,42 +316,85 @@
   <div class="botones" style="justify-content:start"><a class="boton" href="resultados.html">Abrir la página de resultados</a></div>
 </section>
 
-<!-- 13 · Resultados: escalado en CPU (reservada) -->
-<section class="lamina reservada" id="res-escalado" data-min="1.25" aria-labelledby="t-res-escalado">
-  <h2 id="t-res-escalado"><small>Resultados</small>Escalado en CPU</h2>
-  <div class="hueco">
-    <span class="etiqueta">Espacio reservado · Karen</span>
-    <p>Speedup y eficiencia de v1 a v4 frente a p en cada equipo, y dónde se aplana cada curva: núcleos físicos frente a hilos virtuales.</p>
-    <p class="mute">Datos: <code>resultados/escalado/&lt;equipo&gt;/&lt;version&gt;/</code>. Figuras: <code>speedup_*</code> y <code>eficiencia_*</code> de <code>docs/informe/figuras/</code>.</p>
+<!-- 13 · Resultados: escalado en CPU. Las gráficas y la tabla las dibuja js/laminas.js. -->
+<section class="lamina" id="res-escalado" data-min="1.25" aria-labelledby="t-res-escalado">
+  <h2 id="t-res-escalado"><small>Resultados · escalado en CPU</small>El speedup crece hasta los núcleos físicos; después, poco</h2>
+  <div class="selector" role="group" aria-label="Equipo y distribución"></div>
+  <div class="dos ancha">
+    <figure class="grafica">
+      <svg id="g-escalado" role="img" aria-label="Speedup frente a procesos o hilos de las cuatro versiones de CPU"></svg>
+      <figcaption class="mute">Speedup = T₁ / Tₚ de cada versión contra su propia p = 1. Diagonal: ideal. Mediana de 3 repeticiones.</figcaption>
+    </figure>
+    <div style="display:grid;gap:14px">
+      <div class="tabla"><table id="t-escalado"></table></div>
+      <ul class="puntos">
+        <li>En pc1-karen, C llega a eficiencia ≥ 0,90 con p = 8, sus núcleos.</li>
+        <li>Los hilos virtuales agregan entre 12 % y 44 %: los dos hilos de un núcleo comparten sus unidades y su caché.</li>
+        <li>Pasados los hilos del procesador, el speedup se mantiene o baja; MPI es la que más cae.</li>
+      </ul>
+    </div>
   </div>
 </section>
 
-<!-- 14 · Resultados: desglose por fases (reservada) -->
-<section class="lamina reservada" id="res-fases" data-min="1.25" aria-labelledby="t-res-fases">
-  <h2 id="t-res-fases"><small>Resultados</small>Desglose por fases</h2>
-  <div class="hueco">
-    <span class="etiqueta">Espacio reservado · Karen</span>
-    <p>Qué fase domina el paso y cuál deja de bajar al aumentar p: fracción secuencial, ancho de banda de memoria y comunicación en MPI.</p>
-    <p class="mute">Figuras: <code>fases_*</code> de <code>docs/informe/figuras/</code>.</p>
+<!-- 14 · Resultados: desglose por fases -->
+<section class="lamina" id="res-fases" data-min="1.25" aria-labelledby="t-res-fases">
+  <h2 id="t-res-fases"><small>Resultados · desglose por fases</small>El recorrido es casi todo el paso; en MPI crece la espera</h2>
+  <div class="selector" role="group" aria-label="Equipo y distribución"></div>
+  <div class="dos ancha">
+    <figure class="grafica">
+      <div id="g-fases"></div>
+      <div class="leyenda"></div>
+      <figcaption class="mute">Fracción de un paso en cada fase; a la derecha, el tiempo del paso. <span class="texto-seleccion"></span>.</figcaption>
+    </figure>
+    <ul class="puntos">
+      <li><b>Recorrido:</b> con p = 1 es el 97–99 % del paso en C. Orden y construcción ya son paralelos y suman ≈ 2 %.</li>
+      <li><b>Amdahl no es el límite:</b> en v1, lo que queda en el proceso principal es el 1 % del paso (techo ≈ 14 con p = 16).</li>
+      <li><b>MPI en cúmulos:</b> la comunicación salta de p = 4 a p = 6 (de 0,33 a 2,43 s en pc1-karen). Es la espera al proceso más cargado: con la partición por conteo tiene 1,18 veces el trabajo promedio. No es el volumen de la LET.</li>
+    </ul>
   </div>
 </section>
 
-<!-- 15 · Resultados: v5 en la GPU (reservada) -->
-<section class="lamina reservada" id="res-gpu" data-min="1.25" aria-labelledby="t-res-gpu">
-  <h2 id="t-res-gpu"><small>Resultados</small>v5 en la GPU</h2>
-  <div class="hueco">
-    <span class="etiqueta">Espacio reservado · Karen</span>
-    <p>Tiempo por fase en la T4, orden Morton frente a <code>--no-ordenar</code> (divergencia de los warps y reloj de la GPU) y precisión mixta frente a todo en <code>float</code>.</p>
-    <p class="mute">Datos: <code>resultados/medicion_v5/</code> y <code>resultados/escalado/colab-t4/cuda/</code>. Figuras: <code>fases_colab-t4_*</code>.</p>
+<!-- 15 · Resultados: v5 en la GPU. Barras de js/laminas.js; las cifras de abajo salen de
+     resultados/medicion_v5/ (precision.csv, warps.csv y tiempos.csv), que no van en datos.js. -->
+<section class="lamina" id="res-gpu" data-min="1.25" aria-labelledby="t-res-gpu">
+  <h2 id="t-res-gpu"><small>Resultados · v5 en la GPU</small>En la T4 el paso baja a ~0,1 s, y lo sigue mandando el recorrido</h2>
+  <div class="selector" role="group" aria-label="Equipo y distribución"></div>
+  <div class="dos">
+    <figure class="grafica">
+      <div id="g-gpu"></div>
+      <figcaption class="mute"><span id="x-gpu"></span> N = 200 000.</figcaption>
+    </figure>
+    <figure class="grafica">
+      <div id="g-cuda"></div>
+      <div class="leyenda"></div>
+      <figcaption class="mute">Fases en la T4 con N = 20 000 y 200 000: con N pequeño pesan más el orden y la construcción, que son kernels cortos.</figcaption>
+    </figure>
+  </div>
+  <div class="cifras chicas">
+    <div class="cifra"><b>1,5–1,6×</b><span><b>Precisión mixta</b> frente a todo en <code>float</code>: error máximo 7·10⁻⁷. Todo en <code>float</code> llega a 1,3–2,5·10⁻⁵, sobre el límite de 10⁻⁵.</span></div>
+    <div class="cifra"><b>3,5–7,0×</b><span>Más lento el recorrido <b>sin orden Morton</b> (<code>--no-ordenar</code>): el trabajo del warp sube 17–19 % y el reloj de la GPU baja.</span></div>
+    <div class="cifra"><b>1–2 %</b><span>Del paso en <b>PCIe</b>: las partículas se suben una vez y se quedan en la GPU.</span></div>
   </div>
 </section>
 
-<!-- 16 · Conclusiones (reservada) -->
-<section class="lamina reservada" id="res-conclusiones" data-min="1.25" aria-labelledby="t-res-conclusiones">
-  <h2 id="t-res-conclusiones"><small>Resultados</small>Conclusiones</h2>
-  <div class="hueco">
-    <span class="etiqueta">Espacio reservado · Karen</span>
-    <p>Qué versión escala mejor y por qué, los límites que se encontraron y qué se haría distinto.</p>
+<!-- 16 · Conclusiones. Cada cifra sale de docs/informe/informe.md (secciones 4 y 5). -->
+<section class="lamina" id="res-conclusiones" data-min="1.25" aria-labelledby="t-res-conclusiones">
+  <h2 id="t-res-conclusiones"><small>Resultados · conclusiones</small>Qué aprendimos midiendo</h2>
+  <div class="dos" style="align-items:start">
+    <ul class="puntos">
+      <li><b>Repartir rangos no cuesta:</b> con p = 1 cada versión tarda lo mismo que la secuencial de su lenguaje, y las cinco pasan la misma verificación.</li>
+      <li><b>La herramienta casi no cambia el resultado:</b> OpenMP y pthreads, con los mismos trozos, empatan en el recorrido. En pc2-camila, pthreads pierde en orden y construcción: sus hilos duermen en cada barrera y los de OpenMP esperan despiertos (con <code>OMP_WAIT_POLICY=passive</code> se cierra entre la mitad y dos tercios de la diferencia). C es 2,4–2,5 veces más rápido que Python, pero v1 escala parecido (8,67× con p = 16 en pc1-karen).</li>
+      <li><b>El paralelismo está en los datos; el techo de cada equipo, en sus núcleos físicos:</b> el recorrido depende de la memoria y de las ramas, y los hilos virtuales agregan poco. Más datos no lo suben: con p = 6, la eficiencia pasa de 0,82 con N = 20 000 a 0,73 con 1 000 000 (pc2-camila).</li>
+      <li><b>En MPI pesa el desbalance de la partición,</b> no los mensajes: la LET es el 6,5–30 % de los bytes de los árboles remotos.</li>
+      <li><b>En la GPU, el orden Morton</b> hace que los 32 hilos de un warp recorran casi el mismo árbol.</li>
+    </ul>
+    <div class="cifra" style="align-content:start">
+      <b style="font-size:22px">Qué haríamos distinto</b>
+      <ul class="puntos" style="font-size:16px;color:var(--ink)">
+        <li>Partir el espacio de v2 según el costo (las interacciones del paso anterior), no según el número de partículas.</li>
+        <li>Medir en Linux nativo: en WSL2, <code>dynamic</code> le gana a <code>static</code> 12–19 % aunque los dos repartan trozos de 64 por turnos; en mac-karen empatan. Sospechamos que los hilos de WSL2 no avanzan parejo.</li>
+      </ul>
+    </div>
   </div>
 </section>
 <!-- ===== Fin del bloque de Karen ===== -->
@@ -424,6 +468,11 @@ python tools/verifica.py \
   <button id="ver-ayuda" type="button" aria-label="Teclas y prueba del presentador" title="Teclas (?)">?</button>
 </nav>
 
+<!-- datos.js lo genera `make web`; sin él, las láminas de resultados lo avisan. -->
+<script src="resultados/datos.js"></script>
+<script src="js/modelo.js"></script>
+<script src="js/graficas.js"></script>
+<script src="js/laminas.js"></script>
 <script src="js/presentacion.js"></script>
 </body>
 </html>

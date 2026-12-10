@@ -39,8 +39,8 @@ svg text { font-family: Inter, sans-serif; }
 /* ---------- cifras y tarjetas ---------- */
 .cifras { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 16px; }
 .cifra { border: 1px solid var(--sea); border-radius: 14px; padding: 16px 18px; display: grid; gap: 4px; }
-.cifra b { font: 700 clamp(26px, 3vw, 36px) Sora, sans-serif; color: var(--deep); font-variant-numeric: tabular-nums; }
-.cifra span { font-size: 15px; color: var(--mute); }
+.cifra > b { font: 700 clamp(26px, 3vw, 36px) Sora, sans-serif; color: var(--deep); font-variant-numeric: tabular-nums; }
+.cifra > span { font-size: 15px; color: var(--mute); }
 .versiones { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; }
 @media (max-width: 900px) { .versiones { grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); } }
 .version { border: 1px solid var(--sea); border-radius: 14px; padding: 14px 16px; display: grid; gap: 6px; align-content: start; font-size: 15px; }
@@ -111,16 +111,30 @@ body.presentando { overflow: hidden; }
 .fases .estado { font-size: 13px; color: var(--mute); }
 .fases code { font-size: 12.5px; white-space: nowrap; }
 
-/* ---------- resultados: láminas reservadas para Karen ---------- */
-.hueco { border: 2px dashed var(--sea); border-radius: 16px; padding: 22px 24px; display: grid; gap: 10px;
-  min-height: 42vh; align-content: center; background: linear-gradient(var(--soft), #fff); }
-.hueco .etiqueta { justify-self: start; font: 700 13px Inter, sans-serif; letter-spacing: .08em; text-transform: uppercase;
-  color: #fff; background: var(--mid); border-radius: 999px; padding: 4px 12px; }
+/* ---------- resultados: gráficas de js/laminas.js ---------- */
+.dos.ancha { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: start; }
+@media (max-width: 900px) { .dos.ancha { grid-template-columns: 1fr; } }
+.grafica { margin: 0; display: grid; gap: 8px; align-content: start; }
+.grafica svg { width: 100%; height: auto; display: block; }
+.grafica figcaption { font-size: 14px; }
+.selector { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 14px; color: var(--mute); }
+.selector span { margin: 0 4px 0 10px; }
+.selector span:first-child { margin-left: 0; }
+.selector button { min-height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--sea); background: #fff;
+  color: var(--deep); font: 600 13px Inter, sans-serif; cursor: pointer; }
+.selector button[aria-pressed="true"] { background: var(--deep); border-color: var(--deep); color: #fff; }
+.selector button:focus-visible { outline: 3px solid var(--sea); outline-offset: 2px; }
+.leyenda { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 14px; color: var(--mute); }
+.leyenda i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+.sin-datos { border: 2px dashed var(--sea); border-radius: 12px; padding: 16px; color: var(--mute); }
+.cifras.chicas .cifra > b { font-size: clamp(22px, 2.4vw, 28px); }
+.cifras.chicas .cifra > span { font-size: 14px; }
+.cifra code { white-space: nowrap; }
+#t-escalado th small { font-weight: 400; }
 .apendice > h2 small { color: var(--mute); }
 
 @media print {
   html { scroll-snap-type: none; }
   .nav, .progreso, .ayuda, #velo { display: none; }
   .lamina { min-height: auto; break-after: page; }
-  .hueco { min-height: 0; }
 }

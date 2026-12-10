@@ -13,12 +13,14 @@
     pth: { c: '#5d9ea3', m: 'diamond', d: '2 3' },
     cuda: { c: '#7AB2B2', m: 'star', d: '' },
   };
+  /* Fases vecinas en las barras con claridad bien distinta (revisado con un simulador de
+   * daltonismo); comunicacion en ámbar: es la única que no es cálculo. */
   const COLOR_FASE = {
     orden: '#0d3440',
-    construccion: '#09637E',
-    recorrido: '#088395',
-    integracion: '#7AB2B2',
-    comunicacion: '#EBF4F6',
+    construccion: '#5fb3bd',
+    recorrido: '#09637E',
+    integracion: '#a9d3d6',
+    comunicacion: '#c77d2a',
   };
   const GRIS = '#4a727c';
   const LINEA = '#d3e6ea';
@@ -172,7 +174,40 @@
       `<polyline points="${linea}" fill="none" stroke="${ESTILO[k].c}" stroke-width="2.5" stroke-linejoin="round"/></svg>`;
   }
 
-  const api = { ESTILO, COLOR_FASE, esc, marca, formatoTiempo, escalado, miniatura };
+  /* Barras horizontales de un paso partido en fases (láminas de resultados).
+   * o = { ancho, filas: [{ etiqueta, fases: {orden: s, …}, total }], normalizar }
+   * Sin normalizar, el largo de cada barra es su tiempo frente a la fila más lenta; con
+   * normalizar, todas llenan el ancho y se leen las fracciones. A la derecha, el tiempo
+   * total del paso. Devuelve el <svg> completo: su alto depende del número de filas. */
+  function barrasFases(o) {
+    const L = 190, R = 84, FILA = 30, SEP = 12;
+    const alto = Math.max(1, o.filas.length) * (FILA + SEP);
+    const cw = o.ancho - L - R;
+    let g = '';
+    if (!o.filas.length) {
+      g = `<text x="${o.ancho / 2}" y="${alto / 2 + 5}" text-anchor="middle" font-size="15" fill="${GRIS}">Sin datos para esta selección</text>`;
+    }
+    const mx = Math.max(...o.filas.map(f => f.total), 1e-12);
+    o.filas.forEach((f, i) => {
+      const y = i * (FILA + SEP);
+      const largo = o.normalizar ? cw : (f.total / mx) * cw;
+      g += `<text x="${L - 10}" y="${y + FILA / 2 + 5}" text-anchor="end" font-size="15" fill="#0d3440">${esc(f.etiqueta)}</text>`;
+      let x = L;
+      for (const fase of Object.keys(COLOR_FASE)) {
+        const s = f.fases[fase] || 0;
+        if (s <= 0) continue;
+        const w = (s / f.total) * largo;
+        // 2 px de blanco entre segmentos; un segmento muy angosto queda de 1 px.
+        g += `<rect data-fase="${fase}" x="${x.toFixed(1)}" y="${y}" width="${Math.max(1, w - 2).toFixed(1)}" height="${FILA}" rx="3" fill="${COLOR_FASE[fase]}">` +
+          `<title>${fase}: ${formatoTiempo(s)}</title></rect>`;
+        x += w;
+      }
+      g += `<text x="${L + largo + 8}" y="${y + FILA / 2 + 5}" font-size="15" fill="${GRIS}">${formatoTiempo(f.total)}</text>`;
+    });
+    return `<svg viewBox="0 0 ${o.ancho} ${alto}" role="img" aria-label="Tiempo de un paso por fase">${g}</svg>`;
+  }
+
+  const api = { ESTILO, COLOR_FASE, esc, marca, formatoTiempo, escalado, miniatura, barrasFases };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else raiz.GraviTree = Object.assign(raiz.GraviTree || {}, { graficas: api });
 })(this);

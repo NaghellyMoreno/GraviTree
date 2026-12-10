@@ -156,10 +156,11 @@ test-python:
 	if [ $$s -eq 5 ]; then echo "test-python: sin pruebas de Python todavía"; exit 0; fi; \
 	exit $$s
 
-# Pruebas del modelo de la página de resultados (web/js/modelo.js), con el
-# corredor de pruebas que trae node. Sin node se avisa y no falla.
+# Pruebas de web/js: el modelo de la página de resultados (modelo.js) y las barras
+# por fase de las láminas (graficas.js), con el corredor de pruebas que trae node.
+# Sin node se avisa y no falla.
 test-web:
-	@if command -v node >/dev/null 2>&1; then node --test tests/web/test_modelo.js; \
+	@if command -v node >/dev/null 2>&1; then node --test tests/web/test_modelo.js tests/web/test_graficas.js; \
 	else echo "test-web: no hay node, se omiten las pruebas de web/js"; fi
 
 # Herramienta (no es prueba): primeras 10 claves Morton ordenadas del golden,
